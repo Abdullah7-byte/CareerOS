@@ -1,0 +1,50 @@
+name: Scoring retry
+on:
+  schedule:
+    - cron: '2-59/5 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: careeros-scoring-dispatch
+  cancel-in-progress: false
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Dispatch bounded durable scoring work
+        env:
+          ENDPOINT: ${{ secrets.CAREEROS_SCORING_ENDPOINT }}
+          WORKER_SECRET: ${{ secrets.CAREEROS_SCORING_TOKEN }}
+          STAGING_BYPASS: ${{ secrets.CAREEROS_STAGING_BYPASS }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error, urllib.parse
+          url = os.environ['ENDPOINT']
+          parsed = urllib.parse.urlsplit(url)
+          if parsed.scheme != 'https' or not parsed.hostname.endswith('.vercel.app') or parsed.path != '/api/internal/scoring/retry' or parsed.query or parsed.fragment or parsed.username or parsed.password:
+              raise SystemExit('Invalid configured dispatcher endpoint')
+          token = os.environ['WORKER_SECRET']
+          if len(token) < 32:
+              raise SystemExit('Worker secret is missing or invalid')
+          headers = {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'}
+          if os.environ.get('STAGING_BYPASS'):
+              headers['x-vercel-protection-bypass'] = os.environ['STAGING_BYPASS']
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect)
+          try:
+              with opener.open(urllib.request.Request(url, data=b'{}', headers=headers, method='POST'), timeout=45) as response:
+                  result = json.load(response)
+          except urllib.error.HTTPError as error:
+              raise SystemExit('Dispatcher HTTP ' + str(error.code)) from None
+          except (urllib.error.URLError, TimeoutError):
+              raise SystemExit('Dispatcher transport failure') from None
+          committed = result.get('committed')
+          if type(committed) is not int or not 0 <= committed <= 2:
+              raise SystemExit('Invalid dispatcher response')
+          print('Dispatcher accepted; committed jobs:', committed)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('Authenticated dispatcher succeeded. Committed jobs: ' + str(committed) + '\n')
+          PY
