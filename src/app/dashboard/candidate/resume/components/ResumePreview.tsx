@@ -1,6 +1,6 @@
 "use client";
 
-import type { ResumeContent } from "@/lib/validations/resume";
+import { visibleCustomSection, type ResumeContent } from "@/lib/validations/resume";
 
 interface ResumePreviewProps {
     resume: ResumeContent;
@@ -33,7 +33,7 @@ const entryTitle: React.CSSProperties = {
 
 const entryMeta: React.CSSProperties = {
     fontSize: pt(9),
-    color: "#555",
+    color: "#444",
     marginTop: pt(1),
 };
 
@@ -45,43 +45,42 @@ const bodyText: React.CSSProperties = {
 };
 
 export default function ResumePreview({ resume, candidateName }: ResumePreviewProps) {
+    const customSection = visibleCustomSection(resume.customSection);
     const displayName = candidateName?.trim() ?? "";
 
     return (
         <div
             style={{
                 width: "100%",
-                height: "100%",
+
                 background: "#f7f6f3",
-                overflowY: "auto",
-                padding: "32px 24px 64px",
+
+                padding: "clamp(12px, 3vw, 32px)",
                 boxSizing: "border-box",
                 display: "flex",
                 justifyContent: "center",
             }}
         >
-            <style dangerouslySetInnerHTML={{ __html: `
-                @import url('https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;1,400&display=swap');
-            `}} />
             {/* Paper */}
             <div
                 style={{
                     background: "#ffffff",
                     width: "100%",
                     maxWidth: "794px",
-                    minHeight: "1123px",
-                    padding: "48px 56px",
+                    alignSelf: "flex-start",
+                    padding: "clamp(20px, 4vw, 48px) clamp(16px, 4vw, 56px)",
                     boxSizing: "border-box",
                     boxShadow: "0 1px 2px rgba(17,17,17,0.04), 0 12px 24px rgba(17,17,17,0.02)",
                     fontFamily: "'Lato', sans-serif",
                     fontSize: pt(10),
                     color: "#222",
                     lineHeight: 1.5,
+                    overflowWrap: "anywhere",
                 }}
             >
                 {/* ── Header ── */}
                 <div style={{ marginBottom: pt(12), textAlign: "center" }}>
-                    <h1
+                    <p
                         style={{
                             margin: 0,
                             fontSize: pt(28),
@@ -92,7 +91,7 @@ export default function ResumePreview({ resume, candidateName }: ResumePreviewPr
                         }}
                     >
                         {displayName}
-                    </h1>
+                    </p>
                 </div>
 
                 {resume.summary && (
@@ -174,10 +173,10 @@ export default function ResumePreview({ resume, candidateName }: ResumePreviewPr
                         <h2 style={sectionHeading}>Projects</h2>
                         {resume.projects.map((proj, i) => (
                             <div key={i} style={{ marginBottom: i < resume.projects.length - 1 ? pt(10) : 0 }}>
-                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px" }}>
-                                    <span style={entryTitle}>{proj.title || "Project"}</span>
+                                <div>
+                                    <div style={entryTitle}>{proj.title || "Project"}</div>
                                     {proj.technologies && (
-                                        <span style={{ ...entryMeta, flexShrink: 0, fontStyle: "italic" }}>{proj.technologies}</span>
+                                        <div style={entryMeta}>{proj.technologies}</div>
                                     )}
                                 </div>
                                 {proj.description && <p style={bodyText}>{proj.description}</p>}
@@ -194,24 +193,12 @@ export default function ResumePreview({ resume, candidateName }: ResumePreviewPr
                     </section>
                 )}
 
-                {/* Empty state */}
-                {!resume.summary &&
-                    resume.experience.length === 0 &&
-                    resume.education.length === 0 &&
-                    resume.skills.length === 0 &&
-                    resume.projects.length === 0 && (
-                        <div
-                            style={{
-                                textAlign: "center",
-                                color: "#aaa",
-                                fontSize: pt(10),
-                                marginTop: pt(40),
-                                fontStyle: "italic"
-                            }}
-                        >
-                            Start editing to see your resume
-                        </div>
-                    )}
+                {customSection && (
+                    <section>
+                        <h2 style={sectionHeading}>{customSection.heading}</h2>
+                        <p style={{ ...bodyText, whiteSpace: "pre-wrap" }}>{customSection.body}</p>
+                    </section>
+                )}
             </div>
         </div>
     );

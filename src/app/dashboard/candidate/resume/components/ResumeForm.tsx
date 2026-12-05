@@ -12,12 +12,14 @@ import type { ResumeContent } from "@/lib/validations/resume";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
+import { ResumeCollectionActions, type ResumeChoice } from "../ResumeCollection";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Sparkles, Plus, X, Save, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 type ResumeFormProps = {
+    resumes: ResumeChoice[];
     candidateName: string | null;
     profile?: {
         headline?: string | null;
@@ -27,6 +29,8 @@ type ResumeFormProps = {
         id?: string;
         title: string;
         summary: string | null;
+        custom_section_heading: string | null;
+        custom_section_body: string | null;
         resume_experiences?: {
             company: string;
             position: string;
@@ -57,14 +61,14 @@ type ResumeFormProps = {
 
 // ── Shared style tokens ────────────────────────────────────────────────────
 const fieldCls =
-    "h-11 text-[14px] text-foreground bg-white border-border placeholder:text-text-muted/60 " +
-    "focus-visible:ring-1 focus-visible:ring-foreground/20 focus-visible:ring-offset-0 " +
+    "h-11 text-[14px] text-foreground bg-white border-border placeholder:text-text-muted " +
+    "focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-0 " +
     "transition-shadow rounded-lg shadow-[0_1px_0_rgba(17,17,17,0.02)]";
 const textareaCls =
-    "text-[14px] text-foreground bg-white border-border placeholder:text-text-muted/60 " +
-    "focus-visible:ring-1 focus-visible:ring-foreground/20 focus-visible:ring-offset-0 " +
+    "text-[14px] text-foreground bg-white border-border placeholder:text-text-muted " +
+    "focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-0 " +
     "resize-none leading-relaxed transition-shadow rounded-lg shadow-[0_1px_0_rgba(17,17,17,0.02)]";
-const labelCls = "text-[10px] font-semibold uppercase tracking-[0.14em] text-text-muted";
+const labelCls = "text-xs font-medium text-text-secondary";
 
 // ── Section header ─────────────────────────────────────────────────────────
 function SectionHead({
@@ -79,7 +83,7 @@ function SectionHead({
     return (
         <div className="mb-5">
             <div className="flex items-center justify-between border-b border-border/80 pb-2.5">
-                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">{label}</h2>
+                <h2 className="text-base font-semibold tracking-[-0.01em] text-foreground">{label}</h2>
                 {onAdd && (
                     <button
                         type="button"
@@ -107,7 +111,7 @@ function EntryRow({
 }) {
     return (
         <div className="group mb-5 flex gap-4 border-b border-border/40 pb-5 last:mb-0 last:border-0 last:pb-0">
-            <span className="w-5 shrink-0 pt-[7px] select-none text-[11px] font-mono font-medium text-text-muted/55 tabular-nums">
+            <span className="w-5 shrink-0 pt-[7px] select-none text-[11px] font-mono font-medium text-text-muted tabular-nums">
                 {String(index + 1).padStart(2, "0")}
             </span>
             <div className="min-w-0 flex-1">{children}</div>
@@ -115,7 +119,7 @@ function EntryRow({
                 type="button"
                 onClick={onRemove}
                 aria-label={`Remove entry ${index + 1}`}
-                className="mt-[5px] flex h-6 w-6 shrink-0 items-center justify-center rounded text-text-muted opacity-0 transition-all hover:bg-error/10 hover:text-error group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
+                className="motion-interactive mt-1 flex size-8 shrink-0 items-center justify-center rounded text-text-muted hover:bg-error/10 hover:text-error"
             >
                 <X className="h-4 w-4" />
             </button>
@@ -124,12 +128,16 @@ function EntryRow({
 }
 
 // ── Main Component ─────────────────────────────────────────────────────────
-export default function ResumeForm({ resume, resumeId, candidateName, profile }: ResumeFormProps) {
+export default function ResumeForm({ resumes, resume, resumeId, candidateName, profile }: ResumeFormProps) {
     const router = useRouter();
     const [fullName, setFullName] = useState(candidateName ?? "");
     const headline = profile?.headline ?? "";
-    const [resumeTitle] = useState(resume?.title ?? "Untitled Resume");
+    const resumeTitle = resume?.title ?? "Untitled Resume";
     const [summary, setSummary] = useState(resume?.summary ?? "");
+    const [customSection, setCustomSection] = useState({
+        heading: resume?.custom_section_heading ?? "",
+        body: resume?.custom_section_body ?? "",
+    });
     const [enhancedSummary, setEnhancedSummary] = useState("");
     const [isEnhancing, setIsEnhancing] = useState(false);
     const [enhanceError, setEnhanceError] = useState("");
@@ -180,7 +188,14 @@ export default function ResumeForm({ resume, resumeId, candidateName, profile }:
     } | null>(null);
 
     // Live resume — passed directly to ResumePreview (pure HTML, instant, no flicker)
-    const currentResume: ResumeContent = { title: resumeTitle, summary, experience, education, skills, projects };
+    const currentResume: ResumeContent = { title: resumeTitle, summary, experience, education, skills, projects, customSection };
+
+    // Title changes are persisted by the separate rename action.
+    const draft = JSON.stringify([fullName, summary, experience, education, skills, projects, customSection]);
+    const [savedDraft, setSavedDraft] = useState(draft);
+    const dirty = draft !== savedDraft;
+    const caption = isSaving ? "Saving…" : saveMessage?.type === "error" ? saveMessage.text
+        : dirty ? "Unsaved changes" : saveMessage?.text;
 
     // ── Actions ──────────────────────────────────────────────────────────────
     function handleSubmit(e?: React.FormEvent<HTMLFormElement>) {
@@ -189,12 +204,7 @@ export default function ResumeForm({ resume, resumeId, candidateName, profile }:
         startSaving(async () => {
             const resumeResult = await saveResume({
                 resumeId: resumeId ?? undefined,
-                title: resumeTitle,
-                summary,
-                experience,
-                education,
-                skills,
-                projects,
+                ...currentResume,
             });
 
             if (!resumeResult.success) {
@@ -208,18 +218,16 @@ export default function ResumeForm({ resume, resumeId, candidateName, profile }:
             });
 
             if (!profileResult.success) {
-                setSaveMessage({ type: "success", text: "Resume saved. Profile name could not be updated." });
+                setSaveMessage({ type: "error", text: "Resume saved. Profile name could not be updated." });
             } else {
+                setSavedDraft(draft);
                 setSaveMessage({ type: "success", text: "Saved" });
             }
 
             if (!resumeId && resumeResult.data.id) {
                 router.replace(`/dashboard/candidate/resume?resume=${resumeResult.data.id}`);
-            }
-
-            if (resumeResult.success) {
-                setTimeout(() => setSaveMessage(null), 2500);
-                return;
+            } else {
+                router.refresh();
             }
         });
     }
@@ -235,6 +243,8 @@ export default function ResumeForm({ resume, resumeId, candidateName, profile }:
             const r = await enhanceSummary(summary);
             if (r.success && r.data) setEnhancedSummary(r.data.summary);
             else setEnhanceError(r.error ?? "Failed to enhance.");
+        } catch {
+            setEnhanceError("AI assistance is temporarily unavailable. Please try again.");
         } finally {
             setIsEnhancing(false);
         }
@@ -255,74 +265,40 @@ export default function ResumeForm({ resume, resumeId, candidateName, profile }:
         { label: "Education", id: "resume-education" },
         { label: "Skills", id: "resume-skills" },
         { label: "Projects", id: "resume-projects" },
+        { label: "Additional section", id: "resume-additional" },
     ];
 
     // ── Render ───────────────────────────────────────────────────────────────
     return (
         <form
             onSubmit={handleSubmit}
-            className="relative min-h-screen w-full bg-background lg:grid lg:grid-cols-[minmax(0,1.45fr)_minmax(380px,1fr)]"
+            className="mx-auto w-full max-w-7xl space-y-5"
         >
-            <div className="min-w-0 border-r border-border/80 bg-[#f7f6f3]">
-                <div className="flex flex-col gap-4 border-b border-border/80 px-8 pb-4 pt-6">
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                        <div className="min-w-0">
-                            <h1 className="text-[20px] font-semibold tracking-[-0.03em] text-foreground sm:text-[24px]">
-                                Resume Builder
-                            </h1>
-                            <p className="mt-1 text-sm text-text-secondary">
-                                Edit your resume and keep the live preview in sync.
-                            </p>
-                        </div>
-
-                        <div className="flex items-center gap-3 self-start">
-                            {saveMessage && (
-                                <span
-                                    className={cn(
-                                        "motion-status mr-1 text-[12px] font-medium",
-                                        saveMessage.type === "success" ? "text-success" : "text-error"
-                                    )}
-                                >
-                                    {saveMessage.text}
-                                </span>
-                            )}
-                            <Button
-                                type="submit"
-                                variant="default"
-                                size="default"
-                                disabled={isSaving}
-                                className="gap-2 font-medium"
-                            >
-                                {saveMessage?.type === "success" && !isSaving ? (
-                                    <Check className="h-4 w-4" />
-                                ) : (
-                                    <Save className="h-4 w-4" />
-                                )}
-                                <span key={isSaving ? "saving" : saveMessage?.type === "success" ? "saved" : "save"} className={isSaving || saveMessage?.type === "success" ? "motion-status" : undefined}>
-                                    {isSaving ? "Saving…" : saveMessage?.type === "success" ? "Saved" : "Save"}
-                                </span>
-                            </Button>
-                            <PDFDownload resume={currentResume} candidateName={fullName || undefined} />
-                        </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 border-t border-border/80 pt-3">
-                        {sectionLinks.map((section) => (
-                            <button
-                                key={section.id}
-                                type="button"
-                                onClick={() => document.getElementById(section.id)?.scrollIntoView({ behavior: "smooth", block: "start" })}
-                                className="rounded-full border border-border bg-background/35 px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.12em] text-text-secondary transition-colors hover:border-border-strong hover:bg-accent-soft hover:text-foreground"
-                            >
-                                {section.label}
-                            </button>
-                        ))}
-                    </div>
+            <header id="resume-toolbar" tabIndex={-1} className="flex flex-col gap-2 max-lg:[&_.motion-button]:min-h-11 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between">
+                <ResumeCollectionActions resumes={resumes} selectedResumeId={resumeId} dirty={dirty} saving={isSaving}
+                    caption={caption && <span key={caption} role={saveMessage?.type === "error" ? "alert" : "status"}
+                        className={cn("motion-status text-xs", saveMessage?.type === "error" ? "text-error" : "text-text-secondary")}>{caption}</span>}
+                />
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <a href="#document-preview" className={buttonVariants({ variant: "outline", size: "sm", className: "h-11 lg:h-10" })}>Preview</a>
+                    <PDFDownload resume={currentResume} candidateName={fullName || undefined} />
+                    <Button type="submit" disabled={isSaving} size="sm" className="h-11 gap-2 lg:h-10">
+                        <Save className="size-4" aria-hidden="true" />Save
+                    </Button>
                 </div>
-
+            </header>
+            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(380px,1fr)]">
+              <div className="min-w-0 rounded-lg border border-border bg-surface">
+                    <nav aria-label="Resume sections" className="flex flex-wrap items-center gap-1 border-b border-border p-3">
+                        {sectionLinks.map((section) => (
+                            <a key={section.id} href={`#${section.id}`} className="motion-interactive inline-flex min-h-9 items-center rounded-md px-2 text-xs font-medium text-text-secondary hover:bg-accent-soft">
+                                {section.label}
+                            </a>
+                        ))}
+                    </nav>
                 {/* ── Editor Body ── */}
                 <div>
-                    <div className="space-y-8 px-8 py-8">
+                    <div className="space-y-7 px-4 py-5 sm:px-6 sm:py-6">
                         <section id="resume-personal-information">
                             <SectionHead label="Personal Information" />
                             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
@@ -701,7 +677,7 @@ export default function ResumeForm({ resume, resumeId, candidateName, profile }:
                         </section>
 
                         {/* ── Projects ── */}
-                        <section id="resume-projects" className="pb-16">
+                        <section id="resume-projects">
                             <SectionHead
                                 label="Projects"
                                 onAdd={() =>
@@ -800,23 +776,46 @@ export default function ResumeForm({ resume, resumeId, candidateName, profile }:
                             </div>
                         </section>
 
+                        <section id="resume-additional">
+                            <SectionHead label="Additional section (optional)" />
+                            <div className="space-y-5">
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="additional-heading" className={labelCls}>Section heading</Label>
+                                    <Input
+                                        id="additional-heading"
+                                        value={customSection.heading}
+                                        onChange={(e) => setCustomSection({ ...customSection, heading: e.target.value })}
+                                        placeholder="e.g. Certifications or Awards"
+                                        className={fieldCls}
+                                    />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="additional-body" className={labelCls}>Details</Label>
+                                    <Textarea
+                                        id="additional-body"
+                                        value={customSection.body}
+                                        onChange={(e) => setCustomSection({ ...customSection, body: e.target.value })}
+                                        placeholder="Write the details you want to include."
+                                        rows={4}
+                                        className={textareaCls}
+                                    />
+                                </div>
+                            </div>
+                        </section>
+
                     </div>
                 </div>
             </div>
 
-            {/* ═══════════════════════════════════════════════════════════
-                RIGHT — LIVE PREVIEW (approx 41%)
-            ═══════════════════════════════════════════════════════════ */}
-            <div className="hidden min-w-0 border-l border-border/40 bg-[#f7f6f3] lg:block">
-                <div className="sticky top-0 flex h-[calc(100vh-3.5rem)] flex-col overflow-hidden">
-                    <ResumePreview resume={currentResume} candidateName={fullName || undefined} />
-                </div>
-            </div>
-
-            <div className="mt-8 border-t border-border bg-background pt-6 lg:hidden">
-                <div className="h-[700px]">
-                    <ResumePreview resume={currentResume} candidateName={fullName || undefined} />
-                </div>
+              <section id="document-preview" tabIndex={-1} className="min-w-0 rounded-lg border border-border bg-surface-elevated lg:sticky lg:top-0">
+                <header className="flex items-center justify-between gap-2 border-b border-border p-4">
+                  <h2 className="font-semibold">Document preview</h2>
+                  <a className="text-sm underline underline-offset-4" href="#resume-toolbar">Back to editing</a>
+                </header>
+                {!summary && !experience.length && !education.length && !skills.length && !projects.length && !customSection.body.trim() &&
+                  <p className="px-4 pt-4 text-sm text-text-secondary">Add a summary, experience or skills to see them in your preview.</p>}
+                <ResumePreview resume={currentResume} candidateName={fullName || undefined} />
+              </section>
             </div>
         </form>
     );

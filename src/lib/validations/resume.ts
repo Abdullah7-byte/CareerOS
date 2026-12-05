@@ -38,6 +38,7 @@ export const resumeContentSchema = z.object({
   education: z.array(educationSchema),
   skills: z.array(skillSchema),
   projects: z.array(projectSchema),
+  customSection: z.object({ heading: z.string(), body: z.string() }).optional(),
 });
 
 export const summaryEnhancementSchema = z.object({
@@ -51,25 +52,7 @@ export const summaryEnhancementInputSchema = z.object({
 
 export type ResumeContent = z.infer<typeof resumeContentSchema>;
 
-export const jobRelevanceEvaluationSchema = z.object({
-  requiredSkills: z.object({
-    identified: z.array(z.string()),
-    matched: z.array(z.string()),
-  }),
-  preferredSkills: z.object({
-    identified: z.array(z.string()),
-    matched: z.array(z.string()),
-  }),
-  responsibilities: z.object({
-    score: z.number().int().min(0).max(5),
-    details: z.string(),
-  }),
-  qualifications: z.object({
-    identified: z.array(z.string()),
-    matched: z.array(z.string()),
-  }),
-  overallRelevance: z.object({
-    score: z.number().int().min(0).max(5),
-    details: z.string(),
-  }),
-});
+export function visibleCustomSection(section: ResumeContent["customSection"]) {
+  if (!section?.body.trim()) return null;
+  return { heading: section.heading.trim() || "Additional information", body: section.body };
+}

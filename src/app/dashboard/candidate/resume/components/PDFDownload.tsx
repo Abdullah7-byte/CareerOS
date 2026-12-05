@@ -47,7 +47,7 @@ export default function PDFDownload({ resume, candidateName }: PDFDownloadProps)
             size="sm"
             onClick={handleDownload}
             disabled={loading}
-            className="h-8 text-xs gap-1.5"
+            className="h-11 gap-1.5 sm:h-10"
         >
             <Download className="h-3.5 w-3.5" />
             {loading ? "Generating…" : "Download"}

@@ -6,7 +6,10 @@ export const dynamic = "force-dynamic";
 
 export default async function EmployerJobsPage() {
   const supabase = await createClient();
-  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
 
   if (userError || !user) {
     redirect("/login");
@@ -24,7 +27,7 @@ export default async function EmployerJobsPage() {
 
   const { data: jobs, error } = await supabase
     .from("jobs")
-    .select("id, title, company, location, employment_type, created_at")
+    .select("*")
     .eq("profile_id", user.id)
     .order("created_at", { ascending: false });
 
@@ -32,22 +35,31 @@ export default async function EmployerJobsPage() {
     throw new Error("We couldn't load your jobs. Please try again.");
   }
 
-  const applicantCounts = await supabase
-    .from("applications")
-    .select("job_id")
-    .neq("status", "withdrawn")
-    .in(
-      "job_id",
-      (jobs ?? []).map((job) => job.id)
-    );
+  const jobList = jobs ?? [];
+  let countRows: Array<{ job_id: string }> = [];
 
-  if (applicantCounts.error) {
-    throw new Error("We couldn't load applicant counts. Please try again.");
+  if (jobList.length > 0) {
+    const applicantCounts = await supabase
+      .from("applications")
+      .select("job_id")
+      .not("status", "in", "(withdrawn,hired,rejected)")
+      .in(
+        "job_id",
+        jobList.map((job) => job.id)
+      );
+
+    if (applicantCounts.error) {
+      throw new Error("We couldn't load applicant counts. Please try again.");
+    }
+    countRows = applicantCounts.data ?? [];
   }
 
-  const jobsWithCounts = (jobs ?? []).map((job) => ({
+  const activeByJob = new Map<string, number>();
+  for (const { job_id } of countRows) activeByJob.set(job_id, (activeByJob.get(job_id) ?? 0) + 1);
+
+  const jobsWithCounts = jobList.map((job) => ({
     ...job,
-    applicant_count: (applicantCounts.data ?? []).filter((row) => row.job_id === job.id).length,
+    applicant_count: activeByJob.get(job.id) ?? 0,
   }));
 
   return <EmployerJobsBoard jobs={jobsWithCounts} />;

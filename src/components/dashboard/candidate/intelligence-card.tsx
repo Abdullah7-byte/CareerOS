@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Sparkles, Check, AlertTriangle } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 
 interface IntelligenceCardProps {
   hasResume: boolean;
@@ -23,46 +22,41 @@ export function IntelligenceCard({
   hasExperienceOrProjects,
 }: IntelligenceCardProps) {
   return (
-    <div className="flex flex-col justify-between space-y-4 rounded-2xl border border-border-dark bg-surface-dark p-5 text-white shadow-[0_1px_0_rgba(17,18,17,0.04)] md:p-6">
-      {/* Header */}
+    <div className="flex flex-col justify-between space-y-4 rounded-lg border border-border-dark bg-surface-dark p-5 text-white md:p-6">
       <div className="flex items-center justify-between border-b border-border-dark pb-3">
         <div>
-          <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-white/50">
-            Diagnostics
+          <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-white/70">
+            Resume check
           </span>
           <h2 className="mt-1 text-base font-bold tracking-tight text-white">
-            ATS Readiness
+            Completeness &amp; structure
           </h2>
         </div>
 
         <Link
           href="/dashboard/candidate/resume"
-          className={cn(
-            buttonVariants({ variant: "default", size: "sm" }),
-            "h-8 gap-1.5 rounded-lg bg-white px-2.5 text-xs font-medium text-surface-dark transition-colors duration-150 hover:bg-white/90"
-          )}
+          className={buttonVariants({ variant: "inverse", size: "sm", className: "gap-1.5" })}
         >
-          <Sparkles className="h-3.5 w-3.5" />
-          <span>AI Polish</span>
+          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Edit &amp; Polish</span>
         </Link>
       </div>
 
-      {/* Dominant Value with Secondary Metadata (No individual boxes) */}
       <div className="py-0.5">
         <div className="flex items-baseline gap-2">
-          <span className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
+          <span className="text-3xl font-bold tracking-tight text-white tabular-nums sm:text-4xl">
             {hasResume ? `${healthPercentage}%` : "—"}
           </span>
-          <span className="text-xs font-medium text-white/60">
+          <span className="text-xs font-medium text-white/70">
             {hasResume
               ? healthPercentage >= 75
-                ? "Optimal Pass Index"
-                : "Needs Review"
-              : "No Resume"}
+                ? "Resume check · All core sections populated"
+                : "Resume check · Missing core details"
+              : "No resume"}
           </span>
         </div>
 
-        <div className="mt-1.5 flex items-center gap-3 text-xs text-white/60 font-mono">
+        <div className="mt-1.5 flex items-center gap-3 font-mono text-xs text-white/70">
           <span>
             Completeness: <strong className="font-medium text-white">{completenessScore}/20</strong>
           </span>
@@ -72,48 +66,47 @@ export function IntelligenceCard({
           </span>
         </div>
 
-        <p className="mt-2 text-[11px] leading-5 text-white/65">
-          Higher scores indicate stronger ATS compatibility and cleaner resume structure.
+        <p className="mt-2 text-[11px] leading-5 text-white/70">
+          Reflects populated sections, date formatting, and entry consistency in your default resume.
         </p>
       </div>
 
-      {/* Diagnostic Checklist */}
       <div className="space-y-1.5 border-t border-border-dark pt-2 text-xs">
         <div className="flex items-center justify-between border-b border-white/5 py-1">
-          <span className="text-white/70">Summary Section</span>
+          <span className="text-white/75">Summary Section</span>
           {hasSummary ? (
-            <span className="flex items-center gap-1 text-[11px] font-medium text-success">
-              <Check className="h-3.5 w-3.5" /> Ready
+            <span className="flex items-center gap-1 text-xs font-medium text-white/95">
+              <Check className="h-3.5 w-3.5" aria-hidden="true" /> Ready
             </span>
           ) : (
-            <span className="flex items-center gap-1 text-[11px] font-medium text-warning">
-              <AlertTriangle className="h-3.5 w-3.5" /> Missing
+            <span className="flex items-center gap-1 text-xs font-medium text-white/95">
+              <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> Missing
             </span>
           )}
         </div>
 
         <div className="flex items-center justify-between border-b border-white/5 py-1">
-          <span className="text-white/70">Skills Index</span>
+          <span className="text-white/75">Skills Listed</span>
           {skillsCount >= 3 ? (
-            <span className="flex items-center gap-1 text-[11px] font-medium text-success">
-              <Check className="h-3.5 w-3.5" /> {skillsCount} Listed
+            <span className="flex items-center gap-1 text-xs font-medium text-white/95">
+              <Check className="h-3.5 w-3.5" aria-hidden="true" /> {skillsCount} Listed
             </span>
           ) : (
-            <span className="flex items-center gap-1 text-[11px] font-medium text-warning">
-              <AlertTriangle className="h-3.5 w-3.5" /> Add 3+
+            <span className="flex items-center gap-1 text-xs font-medium text-white/95">
+              <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> {skillsCount}/3 minimum
             </span>
           )}
         </div>
 
         <div className="flex items-center justify-between py-1">
-          <span className="text-white/70">Experience / Projects</span>
+          <span className="text-white/75">Experience / Projects</span>
           {hasExperienceOrProjects ? (
-            <span className="flex items-center gap-1 text-[11px] font-medium text-success">
-              <Check className="h-3.5 w-3.5" /> Populated
+            <span className="flex items-center gap-1 text-xs font-medium text-white/95">
+              <Check className="h-3.5 w-3.5" aria-hidden="true" /> Populated
             </span>
           ) : (
-            <span className="flex items-center gap-1 text-[11px] font-medium text-warning">
-              <AlertTriangle className="h-3.5 w-3.5" /> Incomplete
+            <span className="flex items-center gap-1 text-xs font-medium text-white/95">
+              <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> Incomplete
             </span>
           )}
         </div>

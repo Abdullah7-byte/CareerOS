@@ -100,6 +100,7 @@ export type Database = {
       jobs: {
         Row: {
           company: string
+          compensation: string | null
           created_at: string
           description: string | null
           employment_type: string | null
@@ -111,6 +112,7 @@ export type Database = {
         }
         Insert: {
           company: string
+          compensation?: string | null
           created_at?: string
           description?: string | null
           employment_type?: string | null
@@ -122,6 +124,7 @@ export type Database = {
         }
         Update: {
           company?: string
+          compensation?: string | null
           created_at?: string
           description?: string | null
           employment_type?: string | null
@@ -362,6 +365,8 @@ export type Database = {
       resumes: {
         Row: {
           created_at: string
+          custom_section_body: string | null
+          custom_section_heading: string | null
           id: string
           is_default: boolean
           profile_id: string
@@ -371,6 +376,8 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          custom_section_body?: string | null
+          custom_section_heading?: string | null
           id?: string
           is_default?: boolean
           profile_id: string
@@ -380,6 +387,8 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          custom_section_body?: string | null
+          custom_section_heading?: string | null
           id?: string
           is_default?: boolean
           profile_id?: string
@@ -402,6 +411,30 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      submitted_resume_titles: {
+        Args: { p_job_id: string }
+        Returns: { application_id: string; title: string | null; recorded: boolean }[]
+      }
+      submit_scoring_application: {
+        Args: { p_job_id: string; p_resume_id: string }
+        Returns: Database["public"]["Tables"]["applications"]["Row"][]
+      }
+      claim_scoring_job: {
+        Args: { p_application_id?: string | null }
+        Returns: { application_id: string; claim_token: string; attempt: number; resume_snapshot: Json; job_snapshot: Json }[]
+      }
+      finish_scoring_job: {
+        Args: { p_application_id: string; p_claim_token: string; p_outcome: string; p_score: number | null; p_report: Json; p_error_code: string | null }
+        Returns: boolean
+      }
+      read_application_scoring: {
+        Args: { p_application_id: string }
+        Returns: { scoring_state: string; report: Json; resume_snapshot: Json; job_snapshot: Json }[]
+      }
+      read_application_scoring_states: {
+        Args: { p_application_ids: string[] }
+        Returns: { application_id: string; scoring_state: string; error_code: string | null; match_score: number | null }[]
+      }
       save_candidate_resume: {
         Args: {
           p_resume_id: string

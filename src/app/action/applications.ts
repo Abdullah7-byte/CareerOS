@@ -4,8 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { jobIdSchema } from "@/lib/validations/job";
 import type { Tables } from "@/lib/database.types";
-import type { ResumeContent } from "@/lib/validations/resume";
-import { scoreJobRelevance } from "@/lib/scoring/job-relevance";
+import { after } from "next/server";
+import { processApplicationScoring } from "@/lib/scoring/application-scoring";
 
 type Application = Tables<"applications">;
 type Job = Tables<"jobs">;
@@ -13,8 +13,8 @@ type Profile = Tables<"profiles">;
 
 export type ApplicationWithRelations = Application & {
     job: Job | null;
-    profile: Profile | null;
-    resume: Pick<Tables<"resumes">, "id" | "title"> | null;
+    profile: Pick<Profile, "id" | "full_name" | "headline" | "location"> | null;
+    resume: (Pick<Tables<"resumes">, "id" | "title"> & { recorded: boolean }) | null;
 };
 
 export type ApplicationWithJobDetails = Application & {
@@ -35,161 +35,47 @@ import { applicationIdSchema, updateApplicationStatusSchema, withdrawableApplica
 export async function createApplication(
     jobId: string,
     resumeId: string
-): Promise<ApplicationActionResult<Application>> {
+): Promise<ApplicationActionResult<Application & { scoring_state: "pending" }>> {
+    if (!jobIdSchema.safeParse(jobId).success || !applicationIdSchema.safeParse(resumeId).success) {
+        return { success: false, error: "Choose a valid job and resume." };
+    }
     const supabase = await createClient();
-
-    const {
-        data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-        return { success: false, error: "Not authenticated" };
-    }
-
-    const { data: profile } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", user.id)
-        .single();
-
-    if (profile?.role !== "candidate") {
-        return { success: false, error: "Only candidates can apply to jobs." };
-    }
-
-    const idValidation = jobIdSchema.safeParse(jobId);
-    if (!idValidation.success) {
-        return { success: false, error: "Invalid job ID" };
-    }
-    const id = idValidation.data;
-
-    const { data: job, error: jobError } = await supabase
-        .from("jobs")
-        .select("*")
-        .eq("id", id)
-        .single();
-
-    if (jobError) {
-        console.error("createApplication: job lookup failed", { userId: user.id, jobId: id, code: jobError.code, message: jobError.message });
+    const { data, error } = await supabase.rpc("submit_scoring_application", {
+        p_job_id: jobId, p_resume_id: resumeId,
+    }).single();
+    if (error || !data) {
+        if (error?.code === "PGRST202") return { success: false, error: "Applications are unavailable until this database is upgraded. Your application was not submitted." };
+        if (error?.code === "23505") return { success: false, error: "You already have an active application for this job." };
+        if (error?.code === "42501") return { success: false, error: "Sign in as a candidate to apply." };
+        if (error?.code === "P0002") return { success: false, error: "The selected job or resume is unavailable." };
+        console.error("application_submission_failed");
         return { success: false, error: "Unable to submit your application. Please try again." };
     }
 
-    const { data: existingApplication, error: existingApplicationError } = await supabase
-        .from("applications")
-        .select("id")
-        .eq("profile_id", user.id)
-        .eq("job_id", id)
-        .neq("status", withdrawnApplicationStatus)
-        .limit(1)
-        .maybeSingle();
-
-    if (existingApplicationError) {
-        console.error("createApplication: duplicate check failed", { userId: user.id, jobId: id, code: existingApplicationError.code, message: existingApplicationError.message });
-        return { success: false, error: "Unable to submit your application. Please try again." };
-    }
-
-    if (existingApplication) {
-        return { success: false, error: "You already have an active application for this job." };
-    }
-
-    const { data: candidateResumes, error: resumesError } = await supabase
-        .from("resumes")
-        .select("id, title, summary, profile_id, resume_experiences(*), resume_education(*), resume_skills(*), resume_projects(*)")
-        .eq("profile_id", user.id)
-        .order("updated_at", { ascending: false });
-
-    if (resumesError) {
-        console.error("createApplication: resume fetch failed", { userId: user.id, code: resumesError.code, message: resumesError.message });
-        return { success: false, error: "Unable to submit your application. Please try again." };
-    }
-
-    if (!candidateResumes || candidateResumes.length === 0) {
-        return { success: false, error: "Create a resume before applying to a job." };
-    }
-
-    if (!resumeId.trim()) {
-        return { success: false, error: "Please select a resume to submit with this application." };
-    }
-
-    const selectedResume = candidateResumes.find((resume) => resume.id === resumeId);
-    if (!selectedResume) {
-        return { success: false, error: "Selected resume not found." };
-    }
-
-    const resumeContent: ResumeContent = {
-        title: selectedResume.title,
-        summary: selectedResume.summary ?? undefined,
-        experience: (selectedResume.resume_experiences ?? []).map((exp) => ({
-            company: exp.company,
-            position: exp.position,
-            location: exp.location ?? undefined,
-            startDate: exp.start_date,
-            endDate: exp.end_date ?? undefined,
-            isCurrent: exp.is_current,
-            description: exp.description ?? undefined,
-        })),
-        education: (selectedResume.resume_education ?? []).map((edu) => ({
-            institution: edu.institution,
-            degree: edu.degree,
-            fieldOfStudy: edu.field_of_study ?? undefined,
-            grade: edu.grade ?? undefined,
-            startDate: edu.start_date ?? undefined,
-            endDate: edu.end_date ?? undefined,
-        })),
-        skills: (selectedResume.resume_skills ?? []).map((s) => ({
-            skill: s.skill,
-        })),
-        projects: (selectedResume.resume_projects ?? []).map((p) => ({
-            title: p.title,
-            description: p.description ?? undefined,
-            technologies: p.technologies ?? undefined,
-            githubUrl: p.github_url ?? undefined,
-            liveUrl: p.live_url ?? undefined,
-        })),
-    };
-
-    const scoringResult = await scoreJobRelevance(
-        resumeContent,
-        job.description ?? ""
-    );
-
-    if (!scoringResult.success) {
-        return {
-            success: false,
-            error: scoringResult.error ?? "Failed to score job relevance.",
-        };
-    }
-
-    const matchScore = scoringResult.totalScore;
-
-    let admin;
+    // Dispatch this receipt's job, then give older eligible work a turn.
     try {
-        admin = createAdminClient();
+        after(async () => {
+            const first = await processApplicationScoring(data.id);
+            if (first !== "unavailable") {
+                await processApplicationScoring();
+            }
+        });
     } catch {
-        return { success: false, error: "Application submission is temporarily unavailable." };
+        console.error("application_scoring_dispatch_deferred");
     }
+    return { success: true, data: { ...data, scoring_state: "pending" } };
+}
 
-    const { data, error: insertError } = await admin
-        .from("applications")
-        .insert({
-            profile_id: user.id,
-            job_id: id,
-            resume_id: selectedResume.id,
-            status: "applied",
-            match_score: matchScore,
-        })
-        .select("*")
-        .single();
-
-    if (insertError) {
-        if (insertError.code === "23505") {
-            return { success: false, error: "You already have an active application for this job." };
-        }
-
-        console.error("createApplication: insert failed", { userId: user.id, jobId: id, code: insertError.code, message: insertError.message });
-        return { success: false, error: "Unable to submit your application. Please try again." };
-    }
-
-    return { success: true, data };
+export async function checkApplicationScore(applicationId: string) {
+    if (!jobIdSchema.safeParse(applicationId).success) return "unavailable";
+    const db = await createClient();
+    const { data: { user } } = await db.auth.getUser();
+    if (!user) return "unavailable";
+    const { data } = await db.from("applications").select("id")
+        .eq("id", applicationId).eq("profile_id", user.id).maybeSingle();
+    if (!data) return "unavailable";
+    // The worker claim enforces backoff, attempt limits and exclusive ownership.
+    return processApplicationScoring(data.id);
 }
 
 export async function getApplicationsForJob(
@@ -217,7 +103,7 @@ export async function getApplicationsForJob(
         .maybeSingle();
 
     if (profileError) {
-        console.error("getApplicationsForJob: profile fetch failed", { userId: user.id, code: profileError.code, message: profileError.message });
+        console.error("getApplicationsForJob: profile fetch failed");
         return { success: false, error: "Unable to load candidate applications." };
     }
 
@@ -240,7 +126,7 @@ export async function getApplicationsForJob(
         .maybeSingle();
 
     if (jobError) {
-        console.error("getApplicationsForJob: job ownership check failed", { userId: user.id, jobId: idValidation.data, code: jobError.code, message: jobError.message });
+        console.error("getApplicationsForJob: job ownership check failed");
         return { success: false, error: "Unable to load candidate applications." };
     }
 
@@ -252,22 +138,31 @@ export async function getApplicationsForJob(
         return { success: false, error: "Not authorized to view applications for this job." };
     }
 
-    const { data, error } = await admin
-        .from("applications")
+    const [applications, titles] = await Promise.all([
+        admin.from("applications")
         .select(`
-            *,
+            id, profile_id, job_id, resume_id, status, match_score, applied_at, created_at, updated_at,
             job:jobs(*),
-            profile:profiles(*),
-            resume:resumes(id, title)
+            profile:profiles(id, full_name, headline, location)
         `)
         .eq("job_id", idValidation.data)
-        .order("match_score", { ascending: false });
+        .order("match_score", { ascending: false }),
+        supabase.rpc("submitted_resume_titles", { p_job_id: idValidation.data }),
+    ]);
 
-    if (error) {
-        console.error("getApplicationsForJob: applications fetch failed", { userId: user.id, jobId: idValidation.data, code: error.code, message: error.message });
+    if (applications.error || (titles.error && titles.error.code !== "PGRST202")) {
+        console.error("getApplicationsForJob: applications fetch failed");
         return { success: false, error: "Unable to load candidate applications." };
     }
 
+    const byApplication = new Map((titles.data ?? []).map(row => [row.application_id, row]));
+    const data = applications.data.map(application => {
+        const linked = byApplication.get(application.id);
+        const resume = application.resume_id && linked?.title != null
+            ? { id: application.resume_id, title: linked.title, recorded: linked.recorded }
+            : null;
+        return { ...application, resume };
+    });
     return { success: true, data };
 }
 
@@ -285,7 +180,7 @@ export async function getUserApplications(): Promise<ApplicationActionResult<App
     const { data, error } = await supabase
         .from("applications")
         .select(`
-            *,
+            id, profile_id, job_id, resume_id, status, match_score, applied_at, created_at, updated_at,
             job:jobs(title, company, location, employment_type)
         `)
         .eq("profile_id", user.id)
@@ -293,7 +188,7 @@ export async function getUserApplications(): Promise<ApplicationActionResult<App
         .order("created_at", { ascending: false });
 
     if (error) {
-        console.error("getUserApplications: fetch failed", { userId: user.id, code: error.code, message: error.message });
+        console.error("getUserApplications: fetch failed");
         return { success: false, error: "Unable to load your applications. Please try again." };
     }
 
@@ -337,7 +232,7 @@ export async function updateApplicationStatus(
         .maybeSingle();
 
     if (applicationError) {
-        console.error("updateApplicationStatus: application fetch failed", { userId: user.id, applicationId, code: applicationError.code, message: applicationError.message });
+        console.error("updateApplicationStatus: application fetch failed");
         return { success: false, error: "Unable to update the application status. Please try again." };
     }
 
@@ -353,7 +248,7 @@ export async function updateApplicationStatus(
         .maybeSingle();
 
     if (jobError) {
-        console.error("updateApplicationStatus: job ownership check failed", { userId: user.id, applicationId, code: jobError.code, message: jobError.message });
+        console.error("updateApplicationStatus: job ownership check failed");
         return { success: false, error: "Unable to update the application status. Please try again." };
     }
 
@@ -370,11 +265,12 @@ export async function updateApplicationStatus(
         .from("applications")
         .update({ status })
         .eq("id", applicationId)
-        .select("*")
+        .neq("status", withdrawnApplicationStatus)
+        .select("id, profile_id, job_id, resume_id, status, match_score, applied_at, created_at, updated_at")
         .single();
 
     if (error) {
-        console.error("updateApplicationStatus: status update failed", { userId: user.id, applicationId, code: error.code, message: error.message });
+        console.error("updateApplicationStatus: status update failed");
         return { success: false, error: "Unable to update the application status. Please try again." };
     }
 
@@ -406,7 +302,7 @@ export async function withdrawApplication(
         .single();
 
     if (profileError) {
-        console.error("withdrawApplication: profile fetch failed", { userId: user.id, code: profileError.code, message: profileError.message });
+        console.error("withdrawApplication: profile fetch failed");
         return { success: false, error: "Unable to withdraw the application. Please try again." };
     }
 
@@ -422,7 +318,7 @@ export async function withdrawApplication(
         .maybeSingle();
 
     if (applicationError) {
-        console.error("withdrawApplication: application fetch failed", { userId: user.id, applicationId: validation.data, code: applicationError.code, message: applicationError.message });
+        console.error("withdrawApplication: application fetch failed");
         return { success: false, error: "Unable to withdraw the application. Please try again." };
     }
 
@@ -440,11 +336,11 @@ export async function withdrawApplication(
         .eq("id", validation.data)
         .eq("profile_id", user.id)
         .in("status", withdrawableApplicationStatuses)
-        .select("*")
+        .select("id, profile_id, job_id, resume_id, status, match_score, applied_at, created_at, updated_at")
         .maybeSingle();
 
     if (error) {
-        console.error("withdrawApplication: update failed", { userId: user.id, applicationId: validation.data, code: error.code, message: error.message });
+        console.error("withdrawApplication: update failed");
         return { success: false, error: "Unable to withdraw the application. Please try again." };
     }
 

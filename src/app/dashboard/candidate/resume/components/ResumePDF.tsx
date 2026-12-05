@@ -7,7 +7,7 @@ import {
     Font,
 } from "@react-pdf/renderer";
 
-import type { ResumeContent } from "@/lib/validations/resume";
+import { visibleCustomSection, type ResumeContent } from "@/lib/validations/resume";
 
 // Register the same Lato font used in the HTML preview.
 Font.register({
@@ -85,7 +85,7 @@ const styles = StyleSheet.create({
     },
     entryMeta: {
         fontSize: 9,
-        color: "#555",
+        color: "#444",
         marginTop: 1,
     },
     entryMetaBold: {
@@ -108,6 +108,7 @@ interface ResumePDFProps {
 }
 
 export default function ResumePDF({ resume, candidateName }: ResumePDFProps) {
+    const customSection = visibleCustomSection(resume.customSection);
     const displayName = candidateName?.trim() ?? "";
 
     return (
@@ -232,10 +233,10 @@ export default function ResumePDF({ resume, candidateName }: ResumePDFProps) {
                                     marginBottom: i < resume.projects.length - 1 ? 10 : 0,
                                 }}
                             >
-                                <View style={styles.entryHeader}>
+                                <View>
                                     <Text style={styles.entryTitle}>{proj.title || "Project"}</Text>
                                     {proj.technologies && (
-                                        <Text style={{ ...styles.entryMeta, ...styles.entryMetaItalic }}>
+                                        <Text style={styles.entryMeta}>
                                             {proj.technologies}
                                         </Text>
                                     )}
@@ -261,6 +262,12 @@ export default function ResumePDF({ resume, candidateName }: ResumePDFProps) {
                                 )}
                             </View>
                         ))}
+                    </View>
+                )}
+                {customSection && (
+                    <View style={styles.section}>
+                        <Text style={styles.sectionHeading} minPresenceAhead={16}>{customSection.heading}</Text>
+                        <Text style={styles.bodyText}>{customSection.body}</Text>
                     </View>
                 )}
             </Page>

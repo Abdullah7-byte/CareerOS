@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { revalidatePath } from "next/cache";
 import { jobSchema, updateJobSchema, jobIdSchema } from "@/lib/validations/job";
 import type { Tables } from "@/lib/database.types";
 
@@ -41,6 +42,7 @@ export async function createJob(input: unknown): Promise<JobActionResult<Job>> {
             profile_id: user.id,
             title: jobData.title,
             company: jobData.company,
+            compensation: jobData.compensation,
             location: jobData.location,
             description: jobData.description,
             employment_type: jobData.employment_type,
@@ -50,9 +52,12 @@ export async function createJob(input: unknown): Promise<JobActionResult<Job>> {
 
     if (error) {
         console.error("createJob: insert failed", { userId: user.id, code: error.code, message: error.message });
+        if (jobData.compensation && error.code === "PGRST204")
+            return { success: false, error: "This database needs the job compensation migration before it can save a stipend or salary." };
         return { success: false, error: "Unable to save the job. Please try again." };
     }
 
+    revalidatePath("/dashboard/employer/jobs");
     return { success: true, data };
 }
 
@@ -180,9 +185,12 @@ export async function updateJob(jobId: string, input: unknown): Promise<JobActio
 
     if (error) {
         console.error("updateJob: update failed", { userId: user.id, jobId: id, code: error.code, message: error.message });
+        if (jobData.compensation && error.code === "PGRST204")
+            return { success: false, error: "This database needs the job compensation migration before it can save a stipend or salary." };
         return { success: false, error: "Unable to save the job. Please try again." };
     }
 
+    revalidatePath("/dashboard/employer/jobs");
     return { success: true, data };
 }
 

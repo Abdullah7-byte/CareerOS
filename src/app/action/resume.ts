@@ -20,6 +20,8 @@ type ResumeRow = {
     id: string;
     title: string;
     summary: string | null;
+    custom_section_heading: string | null;
+    custom_section_body: string | null;
     is_default: boolean;
     updated_at: string;
     profile_id: string;
@@ -50,6 +52,7 @@ function getResumePayload(input: unknown) {
         education,
         skills,
         projects,
+        customSection: record.customSection,
     });
 
     return { resumeId, resumeData: parsed.success ? parsed.data : null, parseError: parsed.success ? null : parsed.error };
@@ -63,6 +66,7 @@ async function replaceResumeRelations(resumeId: string, resumeData: ResumeConten
         p_resume: {
             title: resumeData.title,
             summary: resumeData.summary ?? "",
+            ...(resumeData.customSection && { customSection: resumeData.customSection }),
             experience: resumeData.experience.map((experience) => ({
                 company: experience.company,
                 position: experience.position,
@@ -107,7 +111,7 @@ export async function listCandidateResumes(): Promise<ResumeRow[]> {
 
     const { data, error } = await supabase
         .from("resumes")
-        .select("id, title, summary, is_default, updated_at, profile_id, resume_experiences(*), resume_education(*), resume_skills(*), resume_projects(*)")
+        .select("id, title, summary, custom_section_heading, custom_section_body, is_default, updated_at, profile_id, resume_experiences(*), resume_education(*), resume_skills(*), resume_projects(*)")
         .eq("profile_id", user.id)
         .order("updated_at", { ascending: false });
 
@@ -116,6 +120,20 @@ export async function listCandidateResumes(): Promise<ResumeRow[]> {
     }
 
     return (data ?? []) as ResumeRow[];
+}
+
+async function requireCandidateRole(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
+    const { data: profile, error } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", userId)
+        .maybeSingle();
+
+    if (error || profile?.role !== "candidate") {
+        return false;
+    }
+
+    return true;
 }
 
 export async function createResume(title = "Untitled Resume", options: { makeDefault?: boolean } = {}) {
@@ -127,6 +145,10 @@ export async function createResume(title = "Untitled Resume", options: { makeDef
 
     if (!user) {
         return { success: false, error: "Not authenticated" } as const;
+    }
+
+    if (!(await requireCandidateRole(supabase, user.id))) {
+        return { success: false, error: "Only candidates can manage resumes." } as const;
     }
 
     const normalizedTitle = (title ?? "").trim() || "Untitled Resume";
@@ -171,6 +193,10 @@ export async function setResumeAsDefault(resumeId: string) {
         return { success: false, error: "Not authenticated" } as const;
     }
 
+    if (!(await requireCandidateRole(supabase, user.id))) {
+        return { success: false, error: "Only candidates can manage resumes." } as const;
+    }
+
     const { data: currentResume, error: resumeError } = await supabase
         .from("resumes")
         .select("id")
@@ -209,6 +235,10 @@ export async function renameResume(resumeId: string, title: string) {
         return { success: false, error: "Not authenticated" } as const;
     }
 
+    if (!(await requireCandidateRole(supabase, user.id))) {
+        return { success: false, error: "Only candidates can manage resumes." } as const;
+    }
+
     const normalizedTitle = title.trim() || "Untitled Resume";
 
     const { data, error } = await supabase
@@ -236,6 +266,10 @@ export async function deleteResume(resumeId: string) {
 
     if (!user) {
         return { success: false, error: "Not authenticated" } as const;
+    }
+
+    if (!(await requireCandidateRole(supabase, user.id))) {
+        return { success: false, error: "Only candidates can manage resumes." } as const;
     }
 
     const { data, error } = await supabase
@@ -267,7 +301,7 @@ export async function getResumeById(resumeId: string): Promise<ResumeRow | null>
 
     const { data, error } = await supabase
         .from("resumes")
-        .select("id, title, summary, is_default, updated_at, profile_id, resume_experiences(*), resume_education(*), resume_skills(*), resume_projects(*)")
+        .select("id, title, summary, custom_section_heading, custom_section_body, is_default, updated_at, profile_id, resume_experiences(*), resume_education(*), resume_skills(*), resume_projects(*)")
         .eq("id", resumeId)
         .eq("profile_id", user.id)
         .maybeSingle();
@@ -292,6 +326,13 @@ export async function saveResume(
         return {
             success: false,
             error: "Not authenticated",
+        };
+    }
+
+    if (!(await requireCandidateRole(supabase, user.id))) {
+        return {
+            success: false,
+            error: "Only candidates can manage resumes.",
         };
     }
 

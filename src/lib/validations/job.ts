@@ -3,6 +3,7 @@ import { z } from "zod";
 export const jobSchema = z.object({
     title: z.string().min(1, "Title is required"),
     company: z.string().min(1, "Company is required"),
+    compensation: z.string().trim().min(1).max(100).optional().nullable(),
     location: z.string().optional().nullable(),
     description: z.string().optional().nullable(),
     employment_type: z.string().optional().nullable(),

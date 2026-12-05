@@ -6,9 +6,10 @@ import type { ResumeContent } from "@/lib/validations/resume";
 import { CandidateHero } from "@/components/dashboard/candidate/candidate-hero";
 import { TelemetryList } from "@/components/dashboard/candidate/telemetry-list";
 import { IntelligenceCard } from "@/components/dashboard/candidate/intelligence-card";
-import { JobRecommendations, JobMatchItem } from "@/components/dashboard/candidate/job-recommendations";
-import { ApplicationTracker, CandidateApplicationItem } from "@/components/dashboard/candidate/application-tracker";
+import { CandidateDashboardActivity, type JobMatchItem } from "@/components/dashboard/candidate/job-recommendations";
+import type { CandidateApplicationItem } from "@/components/dashboard/candidate/application-tracker";
 import { withdrawnApplicationStatus } from "@/lib/validations/application";
+import { readScoringStates } from "@/lib/scoring/read-submission";
 
 export const dynamic = "force-dynamic";
 
@@ -30,18 +31,19 @@ export default async function CandidateDashboardPage() {
     .eq("id", user.id)
     .maybeSingle();
 
-  // 2. Fetch candidate resumes and use the most recently updated one for dashboard scoring
+  // 2. Fetch candidate resumes prioritizing the default resume, then most recently updated
   const { data: resumes, error: resumeError } = await supabase
     .from("resumes")
     .select(
-      "id, title, summary, updated_at, resume_experiences(*), resume_education(*), resume_skills(*), resume_projects(*)"
+      "id, title, summary, is_default, updated_at, resume_experiences(*), resume_education(*), resume_skills(*), resume_projects(*)"
     )
     .eq("profile_id", user.id)
+    .order("is_default", { ascending: false })
     .order("updated_at", { ascending: false });
 
   const resume = resumes?.[0] ?? null;
 
-  // 3. Calculate Deterministic ATS Health Scores
+  // 3. Calculate Deterministic Resume Completeness & Structure Scores
   let completenessScore = 0;
   let parseabilityScore = 0;
   let healthPercentage = 0;
@@ -115,95 +117,106 @@ export default async function CandidateDashboardPage() {
     .neq("status", withdrawnApplicationStatus)
     .order("created_at", { ascending: false });
 
-  const applications: CandidateApplicationItem[] = (rawApplications ?? []).map((app) => ({
-    id: app.id,
-    jobId: app.job_id,
-    matchScore: app.match_score,
-    status: app.status,
-    appliedAt: app.applied_at,
-    createdAt: app.created_at,
-    job: app.job
-      ? {
-          id: app.job.id,
-          title: app.job.title,
-          company: app.job.company,
-          location: app.job.location,
-          employmentType: app.job.employment_type,
-        }
-      : null,
-  }));
-
   // 5. Fetch Browse Jobs
   const { data: rawJobs, count: totalJobsCount, error: jobsError } = await supabase
     .from("jobs")
     .select("*", { count: "exact" })
     .order("created_at", { ascending: false })
-    .limit(6);
+    .limit(4);
 
   if (profileError || resumeError || applicationsError || jobsError) {
     throw new Error("We couldn't load your dashboard. Please try again.");
   }
 
-  const appliedJobIds = new Set(applications.map((a) => a.jobId));
+  const appList = rawApplications ?? [];
+  const recentJobs = new Set((rawJobs ?? []).map((job) => job.id));
+  const visibleIds = appList.filter((app, index) => index < 4 || recentJobs.has(app.job_id)).map(app => app.id);
+  const scoringStates = await readScoringStates(visibleIds, { db: supabase, candidateView: true });
 
-  const jobs: JobMatchItem[] = (rawJobs ?? []).map((j) => ({
-    id: j.id,
-    title: j.title,
-    company: j.company,
-    location: j.location,
-    employmentType: j.employment_type,
-    description: j.description,
-    createdAt: j.created_at,
-    hasApplied: appliedJobIds.has(j.id),
-  }));
+  const applications: CandidateApplicationItem[] = appList.map((app) => {
+    const stateSummary = scoringStates.get(app.id);
+    return {
+      id: app.id,
+      jobId: app.job_id,
+      matchScore: stateSummary ? stateSummary.matchScore : app.match_score,
+      scoringState:
+        stateSummary?.state ?? (app.match_score !== null ? "scored" : "unavailable"),
+      status: app.status,
+      appliedAt: app.applied_at,
+      createdAt: app.created_at,
+      job: app.job
+        ? {
+            id: app.job.id,
+            title: app.job.title,
+            company: app.job.company,
+            location: app.job.location,
+            employmentType: app.job.employment_type,
+          }
+        : null,
+    };
+  });
+
+  const applicationByJob = new Map(
+    applications.map((a) => [
+      a.jobId,
+      { id: a.id, scoringState: a.scoringState, matchScore: a.matchScore },
+    ])
+  );
+
+  const jobs: JobMatchItem[] = (rawJobs ?? []).map((j) => {
+    const existing = applicationByJob.get(j.id);
+    return {
+      id: j.id,
+      title: j.title,
+      company: j.company,
+      compensation: j.compensation ?? null,
+      location: j.location,
+      employmentType: j.employment_type,
+      description: j.description,
+      createdAt: j.created_at,
+      applicationId: existing?.id ?? null,
+      scoringState: existing?.scoringState ?? null,
+      matchScore: existing?.matchScore ?? null,
+    };
+  });
+
+  const profileIncomplete = !profile?.full_name?.trim() || !profile?.headline?.trim();
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 pb-12">
-      <header className="max-w-2xl">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-[26px]">Dashboard</h1>
-        <p className="mt-2 text-sm leading-5 text-text-secondary">Your career workspace at a glance.</p>
-        {(profile?.full_name || profile?.headline) && (
-          <p className="mt-2 text-xs font-medium text-text-muted">
-            {[profile.full_name, profile.headline].filter(Boolean).join(" · ")}
-          </p>
-        )}
-      </header>
-
-      {/* 1. EDITORIAL HERO & NEXT BEST ACTION */}
+    <div className="mx-auto max-w-7xl space-y-5 pb-12">
       <CandidateHero
         fullName={profile?.full_name ?? null}
         headline={profile?.headline ?? null}
+        profileIncomplete={profileIncomplete}
         hasResume={!!resume}
-        atsScore={healthPercentage}
         skillsCount={skillsCount}
         hasSummary={hasSummary}
         appliedCount={applications.length}
+        openRoles={totalJobsCount ?? jobs.length}
       />
 
-      {/* 2. ASYMMETRIC CONTENT & INTELLIGENCE COMPOSITION */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-        {/* Primary Left Column: Recommended Opportunities & Application Tracker (7 Cols) */}
-        <div className="space-y-6 lg:col-span-7">
-          <JobRecommendations
+          <TelemetryList
+            activeResumeTitle={resume?.title ?? null}
+            resumeCount={resumes?.length ?? 0}
+            appliedCount={applications.length}
+            jobCount={totalJobsCount ?? jobs.length}
+          />
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12 xl:items-start">
+        <div className="space-y-5 xl:col-span-7">
+          <CandidateDashboardActivity
             jobs={jobs}
-            hasResume={(resumes?.length ?? 0) > 0}
+            applications={applications}
             resumes={(resumes ?? []).map((candidateResume) => ({
               id: candidateResume.id,
               title: candidateResume.title,
               updated_at: candidateResume.updated_at,
+              isDefault: Boolean(candidateResume.is_default),
             }))}
           />
-          <ApplicationTracker applications={applications} />
         </div>
 
-        {/* Supporting Right Column: Linear Telemetry List & Softened Graphite Intelligence Card (5 Cols) */}
-        <div className="space-y-6 lg:col-span-5">
-          <TelemetryList
-            atsScore={healthPercentage}
-            hasResume={!!resume}
-            appliedCount={applications.length}
-            jobCount={totalJobsCount ?? jobs.length}
-          />
+        <div className="space-y-5 xl:col-span-5">
           <IntelligenceCard
             hasResume={!!resume}
             completenessScore={completenessScore}

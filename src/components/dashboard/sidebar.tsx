@@ -34,18 +34,15 @@ export function Sidebar({ navItems }: SidebarProps) {
   const modeLabel = getModeLabel(navItems);
 
   return (
-    <div className="hidden lg:flex w-60 flex-col border-r border-white/8 bg-[#1d2926] text-white h-full select-none shadow-[inset_-1px_0_0_rgba(255,255,255,0.02)]">
-      <div className="flex h-16 items-center justify-between border-b border-white/8 px-5">
+    <div className="hidden xl:flex w-60 shrink-0 flex-col border-r border-white/8 bg-[#1d2926] text-white h-full select-none shadow-[inset_-1px_0_0_rgba(255,255,255,0.02)]">
+      <div className="flex h-14 items-center justify-between border-b border-white/8 px-5">
         <div className="flex items-center gap-1.5">
           <Image src="/careeros-logo.png" alt="CareerOS" width={32} height={32} className="h-8 w-8 shrink-0 object-contain invert" priority />
           <span className="leading-none text-base font-semibold tracking-tight text-white opacity-[0.98]">CareerOS</span>
         </div>
-        <span className="rounded bg-white/8 px-1.5 py-0.5 text-[10px] font-mono font-medium text-white/65">
-          PRO
-        </span>
       </div>
 
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+      <nav aria-label="Main navigation" className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
         {navItems.map((item) => {
           const isActive =
             pathname === item.href ||
@@ -58,6 +55,7 @@ export function Sidebar({ navItems }: SidebarProps) {
             <Link
               key={item.href}
               href={item.href}
+              aria-current={isActive ? "page" : undefined}
               className={cn(
                 "motion-interactive group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ring-1 ring-inset transition-colors",
                 isActive
@@ -66,6 +64,7 @@ export function Sidebar({ navItems }: SidebarProps) {
               )}
             >
               <Icon
+                aria-hidden="true"
                 className={cn(
                   "h-4 w-4 transition-colors duration-150",
                   isActive ? "text-white" : "text-white/50 group-hover:text-white"

@@ -2,12 +2,16 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { EmployerDashboardOverview } from "@/components/dashboard/employer/dashboard-overview";
 import { getApplicationsForJob } from "@/app/action/applications";
+import { readScoringStates } from "@/lib/scoring/read-submission";
 
 export const dynamic = "force-dynamic";
 
 export default async function EmployerDashboardPage() {
   const supabase = await createClient();
-  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
 
   if (userError || !user) {
     redirect("/login");
@@ -44,9 +48,39 @@ export default async function EmployerDashboardPage() {
     })
   );
 
-  const applications = applicationsByJob
+  const sortedApplications = applicationsByJob
     .flat()
     .sort((left, right) => new Date(right.applied_at).getTime() - new Date(left.applied_at).getTime());
+
+  const scoringStates = await readScoringStates(sortedApplications.slice(0, 4).map((app) => app.id), { db: supabase });
+
+  const applications = sortedApplications.map((app) => {
+    const stateSummary = scoringStates.get(app.id);
+    return {
+      id: app.id,
+      profile_id: app.profile_id,
+      status: app.status,
+      match_score: stateSummary ? stateSummary.matchScore : app.match_score,
+      scoring_state:
+        stateSummary?.state ?? (app.match_score !== null ? "scored" : "unavailable"),
+      applied_at: app.applied_at,
+      profile: app.profile
+        ? {
+            id: app.profile.id,
+            full_name: app.profile.full_name,
+            headline: app.profile.headline,
+          }
+        : null,
+      job: app.job
+        ? {
+            id: app.job.id,
+            title: app.job.title,
+            company: app.job.company,
+          }
+        : null,
+      resume: app.resume ? { id: app.resume.id, title: app.resume.title } : null,
+    };
+  });
 
   return (
     <EmployerDashboardOverview

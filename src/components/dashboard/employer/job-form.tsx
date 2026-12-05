@@ -5,8 +5,9 @@ import { useState } from "react";
 import { ArrowLeft, Save } from "lucide-react";
 import Link from "next/link";
 import { createJob, updateJob } from "@/app/action/jobs";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { EMPLOYMENT_TYPE_OPTIONS, normalizeEmploymentType } from "@/lib/job-employment-types";
@@ -17,6 +18,7 @@ interface JobFormProps {
     id?: string;
     title: string;
     company: string;
+    compensation: string | null;
     location: string | null;
     employment_type: string | null;
     description: string | null;
@@ -30,6 +32,7 @@ export function JobForm({ mode, initialValues }: JobFormProps) {
   const [values, setValues] = useState({
     title: initialValues?.title ?? "",
     company: initialValues?.company ?? "",
+    compensation: initialValues?.compensation ?? "",
     location: initialValues?.location ?? "",
     employment_type: normalizeEmploymentType(initialValues?.employment_type) ?? "",
     description: initialValues?.description ?? "",
@@ -51,6 +54,7 @@ export function JobForm({ mode, initialValues }: JobFormProps) {
     const payload = {
       title: values.title.trim(),
       company: values.company.trim(),
+      compensation: values.compensation.trim() || (initialValues?.compensation ? null : undefined),
       location: values.location.trim() || null,
       employment_type: canonicalEmploymentType,
       description: values.description.trim() || null,
@@ -68,15 +72,15 @@ export function JobForm({ mode, initialValues }: JobFormProps) {
       }
 
       setIsSubmitting(false);
-      router.push("/dashboard/employer/jobs");
-    } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "We couldn't save this job.");
+      router.replace("/dashboard/employer/jobs");
+    } catch {
+      setError("We couldn't confirm the save. Check Manage Jobs before trying again.");
       setIsSubmitting(false);
     }
   }
 
   return (
-    <div className="mx-auto w-full max-w-7xl pb-12">
+    <div className="mx-auto w-full max-w-4xl pb-6">
       <header className="mb-6 flex items-start justify-between gap-3">
         <div className="max-w-2xl">
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-[26px]">
@@ -86,20 +90,17 @@ export function JobForm({ mode, initialValues }: JobFormProps) {
             {isEdit ? "Update the details of this role." : "Create a role and start receiving qualified candidates."}
           </p>
         </div>
-        <Link href="/dashboard/employer/jobs">
-          <Button variant="outline" size="sm" className="gap-1.5 text-xs font-medium">
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Back to jobs
-          </Button>
+        <Link href="/dashboard/employer/jobs" className={buttonVariants({ variant: "outline", size: "sm", className: "gap-1.5 text-xs font-medium" })}>
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to jobs
         </Link>
       </header>
 
-      <div className="w-full max-w-[860px]">
-        <Card className="rounded-2xl border border-border bg-surface p-4 shadow-[0_1px_0_rgba(17,18,17,0.02)] sm:p-5">
+      <div className="w-full">
+        <Card className="p-4 sm:p-5">
           <form onSubmit={submit} className="space-y-4">
             <div className="space-y-4">
-              <div>
-                <label htmlFor="title" className="text-xs font-semibold text-foreground">Job title</label>
+              <Field id="title" label="Job title">
                 <Input
                   id="title"
                   value={values.title}
@@ -108,10 +109,9 @@ export function JobForm({ mode, initialValues }: JobFormProps) {
                   className="mt-1.5 h-10 bg-background/45"
                   required
                 />
-              </div>
+              </Field>
 
-              <div>
-                <label htmlFor="company" className="text-xs font-semibold text-foreground">Company</label>
+              <Field id="company" label="Company">
                 <Input
                   id="company"
                   value={values.company}
@@ -120,11 +120,10 @@ export function JobForm({ mode, initialValues }: JobFormProps) {
                   className="mt-1.5 h-10 bg-background/45"
                   required
                 />
-              </div>
+              </Field>
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="location" className="text-xs font-semibold text-foreground">Location</label>
+                <Field id="location" label="Location">
                   <Input
                     id="location"
                     value={values.location}
@@ -132,10 +131,9 @@ export function JobForm({ mode, initialValues }: JobFormProps) {
                     placeholder="Remote, New York, etc."
                     className="mt-1.5 h-10 bg-background/45"
                   />
-                </div>
+              </Field>
 
-                <div>
-                  <label htmlFor="employment_type" className="text-xs font-semibold text-foreground">Employment type</label>
+                <Field id="employment_type" label="Employment type">
                   <select
                     id="employment_type"
                     value={values.employment_type}
@@ -149,32 +147,36 @@ export function JobForm({ mode, initialValues }: JobFormProps) {
                       </option>
                     ))}
                   </select>
-                </div>
+              </Field>
               </div>
 
-              <div>
-                <label htmlFor="description" className="text-xs font-semibold text-foreground">Description</label>
+              <Field id="compensation" label="Stipend or salary (optional)">
+                <Input id="compensation" maxLength={100} value={values.compensation}
+                  onChange={(event) => updateField("compensation", event.target.value)}
+                  placeholder="e.g. ₹15,000 per month" className="mt-1.5 h-10 bg-background/45" />
+              </Field>
+
+              <Field id="description" label="Description" help="List explicit requirements, preferred skills and responsibilities.">
                 <Textarea
                   id="description"
+                  aria-describedby="description-help"
                   value={values.description}
                   onChange={(event) => updateField("description", event.target.value)}
-                  placeholder="Describe the role, requirements, and what you're looking for in the ideal candidate."
+                  placeholder={"Required: PostgreSQL, TypeScript\nPreferred: Docker, Kubernetes"}
                   className="mt-1.5 min-h-[145px] bg-background/45"
                 />
-              </div>
+              </Field>
             </div>
 
             {error && (
-              <div className="rounded-lg border border-error/20 bg-error/5 px-3 py-2 text-sm text-error">
+              <div role="alert" className="rounded-lg border border-error/20 bg-error/5 px-3 py-2 text-sm text-error">
                 {error}
               </div>
             )}
 
             <div className="flex items-center justify-end gap-2 pt-0.5">
-              <Link href="/dashboard/employer/jobs">
-                <Button type="button" variant="outline" size="sm" className="text-xs font-medium">
-                  Cancel
-                </Button>
+              <Link href="/dashboard/employer/jobs" className={buttonVariants({ variant: "outline", size: "sm", className: "text-xs font-medium" })}>
+                Cancel
               </Link>
               <Button type="submit" size="sm" className="gap-1.5 text-xs font-medium" disabled={isSubmitting}>
                 <Save className="h-3.5 w-3.5" />

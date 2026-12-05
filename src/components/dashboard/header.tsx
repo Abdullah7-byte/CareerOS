@@ -13,15 +13,24 @@ import {
   LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { NavItem, IconKey, getWorkspaceLabel } from "@/lib/config/navigation";
+import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogOverlay,
+  DialogPortal,
+  DialogTitle,
+  DialogTrigger,
+} from "@radix-ui/react-dialog";
+import { NavItem, IconKey, getModeLabel, getWorkspaceLabel } from "@/lib/config/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import LogoutButton from "@/app/dashboard/LogoutButton";
 
-/** Maps the serializable icon key to its Lucide React component. */
 const ICON_MAP: Record<IconKey, LucideIcon> = {
   LayoutDashboard,
   FileText,
@@ -54,53 +63,39 @@ function AccountPopover({
   settingsHref: string;
   initials: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const popoverRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-
-    function handlePointerDown(event: MouseEvent) {
-      if (!popoverRef.current?.contains(event.target as Node)) setOpen(false);
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
-    }
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
-
   return (
-    <div className="relative" ref={popoverRef}>
-      <button
-        type="button"
-        onClick={() => setOpen((current) => !current)}
-        aria-label="Open account menu"
-        aria-expanded={open}
-        className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-white/80 text-[11px] font-semibold text-foreground shadow-[0_1px_0_rgba(20,24,21,0.02)] transition-colors hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2"
-      >
-        {initials}
-      </button>
-      {open && (
-        <div className="absolute right-0 top-full z-40 mt-2 w-60 rounded-xl border border-border bg-surface p-3 shadow-[0_10px_30px_rgba(17,17,17,0.1)]" role="menu">
-          <p className="truncate text-sm font-semibold text-foreground">{identity.name}</p>
-          <p className="truncate text-xs text-text-secondary">{identity.detail}</p>
-          <p className="mt-2 truncate border-t border-border pt-2 text-xs font-medium text-text-muted">
-            {identity.organization ?? identity.context}
-          </p>
-          <div className="mt-3 flex items-center justify-between gap-2">
-            <Link href={settingsHref} onClick={() => setOpen(false)} className="text-xs font-medium text-text-secondary hover:text-foreground">Settings</Link>
-            <LogoutButton label="Sign out" className="text-xs font-medium text-text-secondary hover:text-foreground" />
-          </div>
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label="Open account menu"
+          className="motion-interactive flex h-8 w-8 items-center justify-center rounded-full border border-border bg-white/85 text-[11px] font-semibold text-foreground shadow-[0_1px_0_rgba(20,24,21,0.02)] hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2"
+        >
+          {initials}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" aria-label="Account" className="w-60">
+        <p className="truncate text-sm font-semibold text-foreground">{identity.name}</p>
+        <p className="truncate text-xs text-text-secondary">{identity.detail}</p>
+        <p className="mt-2 truncate border-t border-border pt-2 text-xs font-medium text-text-muted">
+          {identity.organization ?? identity.context}
+        </p>
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <PopoverClose asChild>
+            <Link
+              href={settingsHref}
+              className="text-xs font-medium text-text-secondary hover:text-foreground focus-visible:outline-none focus-visible:underline"
+            >
+              Settings
+            </Link>
+          </PopoverClose>
+          <LogoutButton
+            label="Sign out"
+            className="text-xs font-medium text-text-secondary hover:text-foreground focus-visible:outline-none focus-visible:underline"
+          />
         </div>
-      )}
-    </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -111,40 +106,51 @@ export function Header({ navItems, candidateIdentity, employerIdentity }: Header
     ? "/dashboard/candidate/settings"
     : "/dashboard/employer/settings";
   const workspaceLabel = getWorkspaceLabel(navItems);
-  const recruiterInitials = (employerIdentity?.recruiterName || employerIdentity?.organizationName || "Employer")
+  const modeLabel = getModeLabel(navItems);
+  const recruiterInitials = (
+    employerIdentity?.recruiterName ||
+    employerIdentity?.organizationName ||
+    "Employer"
+  )
     .split(" ")
+    .filter(Boolean)
     .map((part) => part[0])
     .join("")
     .slice(0, 2)
     .toUpperCase();
   const candidateInitials = (candidateIdentity?.fullName || "Candidate")
     .split(" ")
+    .filter(Boolean)
     .map((part) => part[0])
     .join("")
     .slice(0, 2)
     .toUpperCase();
 
   return (
-    <>
-      <header className="sticky top-0 z-30 flex h-14 w-full items-center justify-between border-b border-border bg-[#f8f6f3]/90 px-4 sm:px-6 lg:px-8 backdrop-blur-[2px]">
-        <div className="flex items-center gap-3 lg:hidden">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setMobileMenuOpen(true)}
-            aria-label="Open navigation menu"
-            className="h-8 w-8 text-foreground"
-          >
-            <Menu className="h-5 w-5" />
-          </Button>
+    <Dialog open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+      <header className="sticky top-0 z-30 flex h-14 w-full shrink-0 items-center justify-between border-b border-border bg-[#f8f6f3]/95 px-4 backdrop-blur-[2px] sm:px-6 lg:px-8">
+        <div className="flex items-center gap-3 xl:hidden">
+          <DialogTrigger asChild>
+            <Button type="button" variant="ghost" size="icon" aria-label="Open navigation menu"
+              className="h-9 w-9 text-foreground">
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            </Button>
+          </DialogTrigger>
           <span className="flex items-center gap-1.5 text-base font-bold tracking-tight text-foreground">
-            <Image src="/careeros-logo.png" alt="CareerOS" width={32} height={32} className="h-8 w-8 shrink-0 object-contain" priority />
+            <Image
+              src="/careeros-logo.png"
+              alt="CareerOS"
+              width={32}
+              height={32}
+              className="h-8 w-8 shrink-0 object-contain"
+              priority
+            />
             <span className="leading-none opacity-[0.98]">CareerOS</span>
           </span>
         </div>
 
-        <div className="hidden lg:flex flex-1 items-center gap-2">
-          <span className="text-[11px] font-medium tracking-[0.12em] text-text-muted uppercase">
+        <div className="hidden flex-1 items-center gap-2 xl:flex">
+          <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-text-muted">
             {workspaceLabel}
           </span>
         </div>
@@ -177,60 +183,80 @@ export function Header({ navItems, candidateIdentity, employerIdentity }: Header
               aria-label="Open account settings"
               className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-white/80 text-xs font-semibold text-foreground shadow-[0_1px_0_rgba(20,24,21,0.02)] transition-colors hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2"
             >
-              <User className="h-4 w-4 text-text-secondary" />
+              <User className="h-4 w-4 text-text-secondary" aria-hidden="true" />
             </Link>
           )}
         </div>
       </header>
 
-      {/* Mobile Navigation Drawer */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div 
-            className="motion-interactive fixed inset-0 bg-black/60 backdrop-blur-xs" 
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <div className="motion-menu relative flex w-full max-w-xs flex-col bg-surface-dark text-white h-full border-r border-white/10">
-            <div className="flex h-14 items-center justify-between px-5 border-b border-white/10">
+        <DialogPortal>
+          <DialogOverlay className="motion-dialog-overlay fixed inset-0 z-50 bg-black/50 xl:hidden" />
+          <DialogContent
+            aria-describedby={undefined}
+            className="motion-drawer fixed inset-y-0 left-0 z-50 flex h-full w-full max-w-xs flex-col border-r border-white/10 bg-[#1d2926] text-white outline-none xl:hidden"
+          >
+            <DialogTitle className="sr-only">Workspace navigation</DialogTitle>
+            <div className="flex h-14 items-center justify-between border-b border-white/10 px-5">
               <span className="flex items-center gap-1.5 text-base font-bold tracking-tight text-white">
-                <Image src="/careeros-logo.png" alt="CareerOS" width={32} height={32} className="h-8 w-8 shrink-0 object-contain invert" priority />
+                <Image
+                  src="/careeros-logo.png"
+                  alt="CareerOS"
+                  width={32}
+                  height={32}
+                  className="h-8 w-8 shrink-0 object-contain invert"
+                  priority
+                />
                 <span className="leading-none opacity-[0.98]">CareerOS</span>
               </span>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setMobileMenuOpen(false)}
-                className="h-8 w-8 text-white/70 hover:text-white hover:bg-white/10"
-              >
-                <X className="h-5 w-5" />
-              </Button>
+              <DialogClose asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Close navigation menu"
+                  className="h-9 w-9 text-white/75 hover:bg-white/10 hover:text-white"
+                >
+                  <X className="h-5 w-5" aria-hidden="true" />
+                </Button>
+              </DialogClose>
             </div>
-            <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+            <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Main navigation">
               {navItems.map((item) => {
-                const isActive = pathname === item.href || (item.href !== "/dashboard/candidate" && pathname.startsWith(`${item.href}/`));
+                const isActive =
+                  pathname === item.href ||
+                  (item.href !== "/dashboard/candidate" &&
+                    item.href !== "/dashboard/employer" &&
+                    pathname.startsWith(`${item.href}/`));
                 const Icon = ICON_MAP[item.icon];
 
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
+                    aria-current={isActive ? "page" : undefined}
                     onClick={() => setMobileMenuOpen(false)}
                     className={cn(
-                      "motion-interactive flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium",
+                      "motion-interactive flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80",
                       isActive
-                        ? "bg-white/10 text-white font-medium shadow-xs"
-                        : "text-white/60 hover:bg-white/[0.06] hover:text-white"
+                        ? "bg-white/10 text-white ring-1 ring-inset ring-white/15"
+                        : "text-white/65 hover:bg-white/[0.06] hover:text-white"
                     )}
                   >
-                    <Icon className={cn("h-4 w-4", isActive ? "text-ai-accent" : "text-white/50")} />
+                    <Icon
+                      className={cn("h-4 w-4", isActive ? "text-white" : "text-white/55")}
+                      aria-hidden="true"
+                    />
                     <span>{item.title}</span>
                   </Link>
                 );
               })}
             </nav>
-          </div>
-        </div>
-      )}
-    </>
+            <div className="flex items-center gap-2 border-t border-white/10 px-4 py-3 text-[11px] text-white/65">
+              <span className="inline-block h-2 w-2 rounded-full bg-emerald-400/80" />
+              <span className="font-medium text-white/75">{modeLabel}</span>
+            </div>
+          </DialogContent>
+        </DialogPortal>
+    </Dialog>
   );
 }

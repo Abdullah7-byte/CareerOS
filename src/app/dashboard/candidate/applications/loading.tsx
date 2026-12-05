@@ -21,7 +21,7 @@ export default function CandidateApplicationsLoading() {
         <div className="h-7 w-36 animate-pulse rounded bg-accent-soft" />
         <div className="h-4 w-96 max-w-full animate-pulse rounded bg-accent-soft" />
       </div>
-      <div className="grid grid-cols-4 gap-px overflow-hidden rounded-xl border border-border bg-border">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-px overflow-hidden rounded-xl border border-border bg-border">
         {Array.from({ length: 4 }, (_, index) => (
           <div key={index} className="h-16 animate-pulse bg-surface" />
         ))}

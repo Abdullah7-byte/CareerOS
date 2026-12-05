@@ -1,4 +1,4 @@
-create table public.resumes (
+create table if not exists public.resumes (
     id uuid primary key default gen_random_uuid(),
 
     profile_id uuid not null
@@ -13,7 +13,7 @@ create table public.resumes (
     updated_at timestamptz not null default now()
 );
 
-create table public.resume_experiences (
+create table if not exists public.resume_experiences (
     id uuid primary key default gen_random_uuid(),
 
     resume_id uuid not null
@@ -39,7 +39,7 @@ create table public.resume_experiences (
     )
 );
 
-create table public.resume_education (
+create table if not exists public.resume_education (
     id uuid primary key default gen_random_uuid(),
 
     resume_id uuid not null
@@ -65,7 +65,7 @@ create table public.resume_education (
     )
 );
 
-create table public.resume_projects (
+create table if not exists public.resume_projects (
     id uuid primary key default gen_random_uuid(),
 
     resume_id uuid not null
@@ -82,7 +82,7 @@ create table public.resume_projects (
     updated_at timestamptz not null default now()
 );
 
-create table public.resume_skills (
+create table if not exists public.resume_skills (
     id uuid primary key default gen_random_uuid(),
 
     resume_id uuid not null
@@ -94,7 +94,7 @@ create table public.resume_skills (
     created_at timestamptz not null default now()
 );
 
-create table public.jobs (
+create table if not exists public.jobs (
     id uuid primary key default gen_random_uuid(),
 
     profile_id uuid not null
@@ -121,7 +121,7 @@ create table public.jobs (
     updated_at timestamptz not null default now()
 );
 
-create table public.applications (
+create table if not exists public.applications (
     id uuid primary key default gen_random_uuid(),
 
     profile_id uuid not null

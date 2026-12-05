@@ -29,7 +29,7 @@ export default async function EditEmployerJobPage({
 
   const { data: job, error } = await supabase
     .from("jobs")
-    .select("id, title, company, location, employment_type, description")
+    .select("*")
     .eq("id", id)
     .eq("profile_id", user.id)
     .maybeSingle();
@@ -45,6 +45,7 @@ export default async function EditEmployerJobPage({
         id: job.id,
         title: job.title,
         company: job.company,
+        compensation: job.compensation ?? null,
         location: job.location,
         employment_type: job.employment_type,
         description: job.description,

@@ -7,10 +7,12 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/components/ui/password-input";
 import { cn } from "@/lib/utils";
 import { Briefcase, User, CheckCircle2 } from "lucide-react";
 import { AuthShell } from "@/app/components/AuthShell";
-import { getPortalPath } from "@/lib/auth/portal-route";
+import { getPostAuthPath } from "@/lib/auth/portal-route";
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, newPasswordLengthMessage } from "@/lib/auth/password-policy";
 
 export default function RegisterPage() {
   const supabase = createClient();
@@ -30,6 +32,11 @@ export default function RegisterPage() {
     setError("");
     setMessage("");
 
+    if (password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
+      setError(newPasswordLengthMessage);
+      return;
+    }
+
     if (password !== confirmPassword) {
       setError("Passwords do not match.");
       return;
@@ -38,19 +45,22 @@ export default function RegisterPage() {
     setLoading(true);
 
     const { error: signUpError, data } = await supabase.auth.signUp({
-      email,
+      email: email.trim(),
       password,
       options: {
         data: { role },
+        emailRedirectTo: new URL("/auth/confirm", window.location.origin).href,
       },
     });
 
     if (signUpError) {
-      console.error("Signup failed:", signUpError.message);
-      if (signUpError.message.toLowerCase().includes("already registered") || signUpError.message.toLowerCase().includes("already exists")) {
+      if (
+        signUpError.message.toLowerCase().includes("already registered") ||
+        signUpError.message.toLowerCase().includes("already exists")
+      ) {
         setError("An account with this email already exists.");
       } else if (signUpError.message.toLowerCase().includes("password")) {
-        setError("Use a stronger password (minimum 6 characters).");
+        setError("Choose a stronger password.");
       } else {
         setError("Unable to create your account. Please try again.");
       }
@@ -66,89 +76,79 @@ export default function RegisterPage() {
         .maybeSingle();
 
       const searchParams = new URLSearchParams(window.location.search);
-      const nextUrl = searchParams.get("next");
-      const safeNext = (nextUrl && nextUrl.startsWith("/") && !nextUrl.startsWith("//")) ? nextUrl : null;
-
-      window.location.replace(safeNext || getPortalPath(profile?.role ?? role));
+      window.location.replace(getPostAuthPath(searchParams.get("next"), profile?.role ?? role));
     } else {
-      setMessage("Account created. Please check your email to confirm your account.");
+      setMessage(
+        "Open the confirmation email in this browser, then sign in with the password you just chose."
+      );
       setLoading(false);
     }
   }
 
   return (
     <AuthShell context="register">
-        <div>
-          <h1 className="text-3xl font-bold tracking-[-0.05em] text-foreground">Create your account</h1>
-          <p className="mt-2 text-sm text-text-secondary">Choose how you&apos;ll use CareerOS.</p>
-        </div>
+      <div>
+        <h1 className="text-2xl font-bold tracking-[-0.04em] text-foreground sm:text-3xl">
+          Create your account
+        </h1>
+        <p className="mt-1.5 text-sm text-text-secondary">Choose how you&apos;ll use CareerOS.</p>
+      </div>
 
-        {message ? (
-          <div className="mt-9 rounded-[22px] border border-border bg-white p-6 text-center shadow-[0_8px_22px_rgba(38,37,33,0.035)]">
-            <div className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-full bg-success/10">
-              <CheckCircle2 className="h-6 w-6 text-success" />
-            </div>
-            <h3 className="text-lg font-medium text-foreground">Check your email</h3>
-            <p className="mt-2 text-sm text-text-secondary">{message}</p>
-            <Button onClick={() => router.push("/login")} className="mt-8 h-11 w-full rounded-full" variant="outline">
-              Return to Login
-            </Button>
+      {message ? (
+        <div role="status" className="mt-6 border-t border-border pt-6 text-center">
+          <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-success/10">
+            <CheckCircle2 className="h-5 w-5 text-success" aria-hidden="true" />
           </div>
-        ) : (
-          <>
-            <div className="mt-9 rounded-[22px] border border-border bg-white p-5 shadow-[0_8px_22px_rgba(38,37,33,0.035)] sm:p-6">
-              <form onSubmit={handleSubmit} className="space-y-7">
-              <div className="space-y-3 text-left">
+          <h2 className="text-lg font-semibold text-foreground">Check your email</h2>
+          <p className="mt-2 text-sm leading-6 text-text-secondary">{message}</p>
+          <Button
+            onClick={() => router.push("/login")}
+            className="mt-6 h-10 w-full"
+            variant="outline"
+          >
+            Return to Login
+          </Button>
+        </div>
+      ) : (
+        <>
+          <div className="mt-6">
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-2 text-left">
                 <Label className="text-sm font-medium">How will you use CareerOS?</Label>
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setRole("candidate")}
-                    className={cn(
-                      "flex flex-col items-start gap-3 rounded-xl border p-3.5 transition-all text-left",
-                      role === "candidate"
-                        ? "border-foreground bg-surface-elevated shadow-sm ring-1 ring-foreground"
-                        : "border-border bg-surface hover:border-border-strong hover:bg-surface-elevated text-text-muted"
-                    )}
-                  >
-                    <div className={cn(
-                      "flex h-8 w-8 items-center justify-center rounded-lg",
-                      role === "candidate" ? "bg-foreground text-surface" : "bg-surface-elevated border border-border text-foreground"
-                    )}>
-                      <User className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <div className={cn("text-sm font-medium", role === "candidate" ? "text-foreground" : "text-foreground")}>Candidate</div>
-                      <div className={cn("text-xs mt-0.5", role === "candidate" ? "text-text-secondary" : "text-text-muted")}>Find a job</div>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRole("employer")}
-                    className={cn(
-                      "flex flex-col items-start gap-3 rounded-xl border p-3.5 transition-all text-left",
-                      role === "employer"
-                        ? "border-foreground bg-surface-elevated shadow-sm ring-1 ring-foreground"
-                        : "border-border bg-surface hover:border-border-strong hover:bg-surface-elevated text-text-muted"
-                    )}
-                  >
-                    <div className={cn(
-                      "flex h-8 w-8 items-center justify-center rounded-lg",
-                      role === "employer" ? "bg-foreground text-surface" : "bg-surface-elevated border border-border text-foreground"
-                    )}>
-                      <Briefcase className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <div className={cn("text-sm font-medium", role === "employer" ? "text-foreground" : "text-foreground")}>Employer</div>
-                      <div className={cn("text-xs mt-0.5", role === "employer" ? "text-text-secondary" : "text-text-muted")}>Hire talent</div>
-                    </div>
-                  </button>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {(
+                    [
+                      { value: "candidate", title: "Candidate", action: "Find a job", icon: User },
+                      { value: "employer", title: "Employer", action: "Hire talent", icon: Briefcase },
+                    ] as const
+                  ).map(({ value, title, action, icon: Icon }) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={role === value}
+                      onClick={() => setRole(value)}
+                      className={cn(
+                        "motion-interactive flex items-center gap-2 rounded-md border p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground",
+                        role === value
+                          ? "border-foreground bg-accent-soft"
+                          : "border-border hover:border-border-strong"
+                      )}
+                    >
+                      <Icon aria-hidden="true" className="size-4 shrink-0" />
+                      <span>
+                        <span className="block text-sm font-semibold">{title}</span>
+                        <span className="block text-xs text-text-secondary">{action}</span>
+                      </span>
+                    </button>
+                  ))}
                 </div>
               </div>
 
-              <div className="space-y-4 pt-2">
-                <div className="space-y-2 text-left">
-                  <Label htmlFor="email" className="text-sm font-medium">Email</Label>
+              <div className="space-y-3.5">
+                <div className="space-y-1.5 text-left">
+                  <Label htmlFor="email" className="text-sm font-medium">
+                    Email
+                  </Label>
                   <Input
                     id="email"
                     type="email"
@@ -158,50 +158,57 @@ export default function RegisterPage() {
                     required
                     autoComplete="email"
                     disabled={loading}
-                    className="h-11"
+                    className="h-10"
                   />
                 </div>
 
-                <div className="space-y-2 text-left">
-                  <Label htmlFor="password" className="text-sm font-medium">Password</Label>
-                  <Input
+                <div className="space-y-1.5 text-left">
+                  <Label htmlFor="password" className="text-sm font-medium">
+                    Password
+                  </Label>
+                  <PasswordInput
                     id="password"
-                    type="password"
-                    placeholder="••••••••"
+                    placeholder={newPasswordLengthMessage}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    minLength={6}
+                    minLength={MIN_PASSWORD_LENGTH}
+                    maxLength={MAX_PASSWORD_LENGTH}
                     required
                     autoComplete="new-password"
                     disabled={loading}
-                    className="h-11"
+                    className="h-10"
                   />
                 </div>
 
-                <div className="space-y-2 text-left">
-                  <Label htmlFor="confirm-password" className="text-sm font-medium">Confirm password</Label>
-                  <Input
+                <div className="space-y-1.5 text-left">
+                  <Label htmlFor="confirm-password" className="text-sm font-medium">
+                    Confirm password
+                  </Label>
+                  <PasswordInput
                     id="confirm-password"
-                    type="password"
-                    placeholder="••••••••"
+                    placeholder="Re-enter password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    minLength={6}
+                    minLength={MIN_PASSWORD_LENGTH}
+                    maxLength={MAX_PASSWORD_LENGTH}
                     required
                     autoComplete="new-password"
                     disabled={loading}
-                    className="h-11"
+                    className="h-10"
                   />
                 </div>
               </div>
 
               {error && (
-                <p role="alert" className="text-sm font-medium text-error bg-error/10 py-2.5 px-3.5 rounded-lg border border-error/20">
+                <p
+                  role="alert"
+                  className="rounded-lg border border-error/20 bg-error/10 px-3.5 py-2.5 text-sm font-medium text-error"
+                >
                   {error}
                 </p>
               )}
 
-              <Button type="submit" className="mt-2 h-11 w-full rounded-full text-sm" disabled={loading}>
+              <Button type="submit" className="h-10 w-full text-sm" disabled={loading}>
                 {loading ? "Creating account..." : "Create account"}
               </Button>
             </form>
@@ -209,12 +216,15 @@ export default function RegisterPage() {
 
           <div className="mt-6 text-center text-sm text-text-secondary">
             Already have an account?{" "}
-            <Link href="/login" className="font-medium text-foreground hover:text-accent transition-colors">
+            <Link
+              href="/login"
+              className="font-medium text-foreground underline-offset-4 hover:underline"
+            >
               Sign In
             </Link>
-            </div>
-          </>
-        )}
+          </div>
+        </>
+      )}
     </AuthShell>
   );
 }

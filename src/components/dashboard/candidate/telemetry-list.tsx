@@ -1,110 +1,109 @@
 import Link from "next/link";
-import { ChevronRight, ShieldCheck, Send, Briefcase } from "lucide-react";
+import { ChevronRight, FileText, Send, Briefcase } from "lucide-react";
 
 interface TelemetryListProps {
-  atsScore: number;
-  hasResume: boolean;
+  activeResumeTitle: string | null;
+  resumeCount: number;
   appliedCount: number;
   jobCount: number;
 }
 
 export function TelemetryList({
-  atsScore,
-  hasResume,
+  activeResumeTitle,
+  resumeCount,
   appliedCount,
   jobCount,
 }: TelemetryListProps) {
-  const readinessStatus = hasResume
-    ? atsScore >= 75
-      ? "Optimal"
-      : "Needs Polish"
-    : "Pending Setup";
-
   return (
-    <div className="space-y-3">
-      {/* 1. ATS Readiness (Status only, percentage in Diagnostics) */}
+    <div className="grid divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0 rounded-lg border border-border bg-surface">
       <Link
         href="/dashboard/candidate/resume"
-        className="group flex items-center justify-between rounded-2xl border border-border bg-surface p-3.5 shadow-[0_1px_0_rgba(17,18,17,0.02)] transition-all duration-150 hover:border-border-strong hover:bg-background/60"
+        className="group flex items-center justify-between p-3.5 transition-colors hover:bg-background/60"
       >
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-foreground">
-            <ShieldCheck className="h-4 w-4" />
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="text-text-secondary">
+            <FileText className="h-4 w-4" aria-hidden="true" />
           </div>
-          <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted">
-              ATS Readiness
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-text-muted">
+              Resumes
             </p>
-            <p className="mt-1 text-sm font-semibold text-foreground">
-              {readinessStatus}
+            {activeResumeTitle ? (
+              <p className="mt-1 truncate text-sm font-semibold text-foreground">
+                {activeResumeTitle}
+              </p>
+            ) : (
+              <p className="mt-1 text-xs text-text-muted">No resume saved yet</p>
+            )}
+            <p className="mt-0.5 text-[11px] text-text-secondary">
+              {resumeCount === 0
+                ? "Create a resume to apply"
+                : resumeCount === 1
+                  ? "1 saved version"
+                  : `${resumeCount} saved versions`}
             </p>
-            <p className="mt-0.5 text-[10px] text-text-secondary">Resume quality and structure</p>
           </div>
         </div>
 
-        <ChevronRight className="h-4 w-4 text-text-muted transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-foreground" />
+        <ChevronRight
+          className="h-4 w-4 shrink-0 text-text-muted transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-foreground"
+          aria-hidden="true"
+        />
       </Link>
 
-      {/* 2. Applications (De-emphasized when empty) */}
       <Link
         href="/dashboard/candidate/applications"
-        className="group flex items-center justify-between rounded-2xl border border-border bg-background/45 p-3.5 shadow-[0_1px_0_rgba(17,18,17,0.02)] transition-all duration-150 hover:border-border-strong hover:bg-background/60"
+        className="group flex items-center justify-between p-3.5 transition-colors hover:bg-background/60"
       >
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-foreground">
-            <Send className="h-4 w-4" />
+          <div className="text-text-secondary">
+            <Send className="h-4 w-4" aria-hidden="true" />
           </div>
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted">
+            <p className="text-xs font-medium text-text-muted">
               Applications
             </p>
             {appliedCount > 0 ? (
               <div className="mt-1 flex items-baseline gap-2">
-                <span className="text-base font-bold tracking-tight text-foreground">
+                <span className="text-base font-bold tracking-tight text-foreground tabular-nums">
                   {appliedCount}
                 </span>
-                <span className="text-xs text-text-secondary">In pipeline</span>
+                <span className="text-xs text-text-secondary">
+                  {appliedCount === 1 ? "submission" : "submissions"}
+                </span>
               </div>
             ) : (
-              <p className="mt-1 text-xs text-text-muted">
-                No active applications
-              </p>
+              <p className="mt-1 text-xs text-text-muted">No applications</p>
             )}
           </div>
         </div>
 
-        <ChevronRight className="h-4 w-4 text-text-muted transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-foreground" />
+        <ChevronRight
+          className="h-4 w-4 shrink-0 text-text-muted transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-foreground"
+          aria-hidden="true"
+        />
       </Link>
 
-      {/* 3. Verified Roles (De-emphasized when empty) */}
       <Link
         href="/dashboard/candidate/jobs"
-        className="group flex items-center justify-between rounded-2xl border border-border bg-background/35 p-3.5 shadow-[0_1px_0_rgba(17,18,17,0.02)] transition-all duration-150 hover:border-border-strong hover:bg-background/60"
+        className="group flex items-center justify-between p-3.5 transition-colors hover:bg-background/60"
       >
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-foreground">
-            <Briefcase className="h-4 w-4" />
+          <div className="text-text-secondary">
+            <Briefcase className="h-4 w-4" aria-hidden="true" />
           </div>
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted">
-              Verified roles
+            <p className="text-xs font-medium text-text-muted">
+              Open roles
             </p>
-            {jobCount > 0 ? (
-              <div className="mt-1 flex items-baseline gap-2">
-                <span className="text-base font-bold tracking-tight text-foreground">
-                  {jobCount}
-                </span>
-                <span className="text-xs text-text-secondary">Open roles</span>
-              </div>
-            ) : (
-              <p className="mt-1 text-xs text-text-muted">
-                No open roles
-              </p>
-            )}
+            <p className="mt-1 text-base font-bold tracking-tight text-foreground tabular-nums">{jobCount}</p>
           </div>
         </div>
 
-        <ChevronRight className="h-4 w-4 text-text-muted transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-foreground" />
+        <ChevronRight
+          className="h-4 w-4 shrink-0 text-text-muted transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-foreground"
+          aria-hidden="true"
+        />
       </Link>
     </div>
   );

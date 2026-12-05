@@ -1,8 +1,8 @@
 # CareerOS
 
-CareerOS is a full-stack career platform that connects resume creation, job discovery, deterministic job matching, application tracking, and employer hiring workflows in one system.
+CareerOS is a full-stack career platform that connects resume creation, job discovery, evidence-backed application scoring, application tracking, and employer hiring workflows in one system.
 
-[Live Demo](https://career-os-seven-neon.vercel.app/) · [GitHub Repository](https://github.com/Abdullah7-byte/CareerOS)
+[Live Demo](https://career-os-seven-neon.vercel.app/) · [GitHub Repository](https://github.com/Abdullah7-byte/CareerOS) · [Engineering Lab on localhost](http://localhost:3000/engineering-lab) · [Engineering walkthrough and verification](docs/engineering-lab.md)
 
 ![CareerOS landing page](docs/screenshots/Landing_page_ss.png)
 
@@ -34,9 +34,9 @@ The product is designed as an end-to-end workflow rather than a disconnected col
 
 ## AI & Job Matching
 
-CareerOS uses AI selectively for resume-related assistance and evaluation; it is not the authority for every product decision. AI responses are handled as structured data at the application boundary so resume workflows can use them safely.
+An application saves the selected résumé and job description together. Candidates receive confirmation while a background worker asks Groq for evidence citations. The evaluator checks the full source inventory and cited fields, then calculates weighted coverage on a 25-point scale. Candidates and the job owner can inspect the underlying evidence. Older applications keep their recorded scores.
 
-Job relevance is separate from that AI assistance. The final match is calculated by a deterministic 25-point scoring model with defined category weights, then presented as a percentage for readability. That makes matching behavior inspectable and consistent rather than delegating the final score to an LLM.
+Try the synthetic scenario, inspect the negated skill, then choose the response that omits a requirement. The lab runs locally in the browser and requires no account. [Engineering Lab on localhost](http://localhost:3000/engineering-lab)
 
 ## Technical Architecture
 
@@ -80,14 +80,14 @@ Migrations define RLS policies, role constraints, database relationships, and pr
 | Backend and data | Supabase, PostgreSQL, Server Actions, Route Handlers |
 | Authentication and access | Supabase Auth, PostgreSQL RLS, role-based authorization |
 | Validation | Zod |
-| AI | Groq SDK integration for resume-related assistance |
+| AI | Groq SDK for résumé assistance and evidence proposals |
 | PDF | `@react-pdf/renderer` |
 | Quality and deployment | ESLint, TypeScript checks, Git/GitHub, Vercel |
 
 ## Engineering Decisions
 
 **Deterministic match scoring**
-The final relevance score uses a defined 25-point model rather than an LLM-generated score. This keeps the candidate-facing result repeatable while leaving AI focused on resume assistance.
+The same submitted documents, validated citations and rubric version reproduce the same score. Missing or uncertain evidence earns zero weight.
 
 **Database-enforced access boundaries**
 RLS policies, role separation, and ownership checks protect profiles, resumes, jobs, and applications close to the data. Server-side authorization complements those database controls for sensitive mutations.
@@ -105,9 +105,9 @@ Database functions and constraints support operations such as selecting a defaul
 
 ### Prerequisites
 
-- Node.js 20+
-- A Supabase project
-- A Groq API key for AI-assisted resume features
+- Node.js 22.12+
+- A local Supabase instance for development
+- A Groq API key for live AI features. The isolated verification suite supplies a simulated provider.
 
 ### Installation
 
@@ -122,16 +122,18 @@ Create a `.env.local` file with the required environment variables:
 ```bash
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
 GROQ_API_KEY=
+CRON_SECRET=
 ```
 
-Apply the Supabase migrations to the target project, then start the development server:
+Apply the checked-in migrations to your local Supabase instance, then start the development server.
 
 ```bash
 npm run dev
 ```
 
-Run the available quality checks with `npm run lint` and `npx tsc --noEmit`.
+The engineering walkthrough includes the disposable database setup, browser prerequisites, release gates and measured results. [Verification guide](docs/engineering-lab.md#local-verification)
 
 ## Project Status
 

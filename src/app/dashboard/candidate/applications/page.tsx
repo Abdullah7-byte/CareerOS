@@ -5,6 +5,7 @@ import {
   ApplicationsBoard,
   type CandidateApplication,
 } from "@/components/dashboard/candidate/applications-board";
+import { readScoringStates } from "@/lib/scoring/read-submission";
 
 export const dynamic = "force-dynamic";
 
@@ -43,23 +44,31 @@ export default async function CandidateApplicationsPage({
     throw new Error("We couldn't load your applications. Please try again.");
   }
 
-  const applications: CandidateApplication[] = (data ?? []).map((application) => ({
-    id: application.id,
-    jobId: application.job_id,
-    status: application.status,
-    matchScore: application.match_score,
-    appliedAt: application.applied_at,
-    createdAt: application.created_at,
-    job: application.job
-      ? {
-          id: application.job.id,
-          title: application.job.title,
-          company: application.job.company,
-          location: application.job.location,
-          employmentType: application.job.employment_type,
-        }
-      : null,
-  }));
+  const rows = data ?? [];
+  const scoringStates = await readScoringStates(rows.map((row) => row.id), { db: supabase, candidateView: true });
+
+  const applications: CandidateApplication[] = rows.map((row) => {
+    const stateSummary = scoringStates.get(row.id);
+    return {
+      id: row.id,
+      jobId: row.job_id,
+      status: row.status,
+      matchScore: stateSummary ? stateSummary.matchScore : row.match_score,
+      scoringState:
+        stateSummary?.state ?? (row.match_score !== null ? "scored" : "unavailable"),
+      appliedAt: row.applied_at,
+      createdAt: row.created_at,
+      job: row.job
+        ? {
+            id: row.job.id,
+            title: row.job.title,
+            company: row.job.company,
+            location: row.job.location,
+            employmentType: row.job.employment_type,
+          }
+        : null,
+    };
+  });
 
   return (
     <ApplicationsBoard

@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, newPasswordLengthMessage } from "@/lib/auth/password-policy";
 
 export const profileSettingsSchema = z.object({
   fullName: z.string().trim().max(120, "Full name must be 120 characters or fewer.").transform((value) => value || null),
@@ -19,8 +20,8 @@ export type ProfileSettingsInput = z.input<typeof profileSettingsSchema>;
 export const passwordChangeSchema = z.object({
   currentPassword: z.string().min(1, "Enter your current password."),
   newPassword: z.string()
-    .min(6, "New password must be at least 6 characters.")
-    .max(72, "New password must be 72 characters or fewer."),
+    .min(MIN_PASSWORD_LENGTH, newPasswordLengthMessage)
+    .max(MAX_PASSWORD_LENGTH, newPasswordLengthMessage),
   confirmPassword: z.string().min(1, "Confirm your new password."),
 }).superRefine(({ currentPassword, newPassword, confirmPassword }, context) => {
   if (newPassword !== confirmPassword) {

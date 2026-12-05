@@ -1,0 +1,3 @@
+-- Historical version marker for installations that recorded the reverted November release.
+-- Its SQL is archived at commit 6eb8162. New installations use the forward migration below it.
+-- Retaining this version allows both histories to advance without remote history repair.

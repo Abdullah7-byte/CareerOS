@@ -1,7 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import ResumeForm from "./components/ResumeForm";
 import { redirect } from "next/navigation";
-import { ResumeCollectionActions } from "./ResumeCollection";
 
 export default async function ResumePage({ searchParams }: { searchParams: Promise<{ resume?: string }> }) {
     const { resume: selectedResumeId } = await searchParams;
@@ -33,14 +32,8 @@ export default async function ResumePage({ searchParams }: { searchParams: Promi
     const activeResume = resumes?.find((resume) => resume.id === selectedResumeId) ?? resumes?.[0] ?? null;
 
     return (
-        <div className="-m-4 space-y-4 sm:-m-6 lg:-m-8">
-            <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8">
-                <ResumeCollectionActions
-                    selectedResumeId={activeResume?.id ?? null}
-                    resumes={(resumes ?? []).map((resume) => ({ id: resume.id, title: resume.title, updated_at: resume.updated_at, is_default: !!resume.is_default }))}
-                />
-            </div>
             <ResumeForm
+                resumes={(resumes ?? []).map(r => ({ id: r.id, title: r.title, updated_at: r.updated_at, is_default: !!r.is_default }))}
                 key={activeResume?.id ?? "empty-resume"}
                 resume={activeResume}
                 resumeId={activeResume?.id ?? null}
@@ -49,6 +42,5 @@ export default async function ResumePage({ searchParams }: { searchParams: Promi
                     headline: profile?.headline ?? null,
                 }}
             />
-        </div>
     );
 }

@@ -14,7 +14,7 @@ export default async function CandidateSettingsPage() {
 
   const { data: profile, error } = await supabase
     .from("profiles")
-    .select("full_name, headline, role")
+    .select("full_name, headline, location, phone, role")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -22,5 +22,15 @@ export default async function CandidateSettingsPage() {
     throw new Error("We couldn't load your account settings. Please try again.");
   }
 
-  return <SettingsForm email={user.email ?? ""} profile={{ fullName: profile.full_name, headline: profile.headline }} />;
+  return (
+    <SettingsForm
+      email={user.email ?? ""}
+      profile={{
+        fullName: profile.full_name,
+        headline: profile.headline,
+        location: profile.location,
+        phone: profile.phone,
+      }}
+    />
+  );
 }
